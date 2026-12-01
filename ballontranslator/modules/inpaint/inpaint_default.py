@@ -1,3 +1,6 @@
+import json
+import os
+import os.path as osp
 import sys
 from typing import List, Tuple
 
@@ -524,3 +527,166 @@ class Flux2Klein(InpainterBase):
             if param_key == 'device':
                 param_device = self.get_param_value('device')
                 self.pipeline.to(device=param_device)
+
+
+FLUX2_9B_GGUF = 'data/models/flux-2-klein-9b-Q6_K.gguf'
+FLUX2_9B_TRANSFORMER_CONFIG = 'data/models/flux-2-klein-9b/transformer/config.json'
+FLUX2_9B_SCHEDULER_DIR = 'data/models/flux-2-klein-9b'
+FLUX2_4B_TRANSFORMER_CONFIG = 'data/models/flux-2-klein-4b/transformer/config.json'
+FLUX2_9B_INPAINT_EMBEDS = 'data/models/flux2_inpaint_prompt_9b.safetensors'
+
+# The 9B transformer differs from 4B in exactly these fields; its base repo is
+# gated, so its config is derived from the public 4B template instead of being
+# downloaded. attention_head_dim stays 128 (hidden 4096 / 32 heads).
+FLUX2_9B_CONFIG_OVERRIDES = {
+    'num_layers': 8,
+    'num_single_layers': 24,
+    'num_attention_heads': 32,
+    'joint_attention_dim': 12288,
+}
+
+
+@register_inpainter('flux2-klein-9b')
+class Flux2Klein9B(Flux2Klein):
+    """FLUX.2 [klein] 9B inpainer using the Q6_K GGUF transformer.
+
+    Shares the VAE and the latent/mask handling with the 4B module, so only the
+    transformer and its config differ. It stays a separate module because
+    ``download_file_list`` is resolved per module: two weight sizes inside one
+    module would force every 4B user to fetch the 8 GB 9B weights as well.
+
+    The prompt embeddings are not interchangeable with 4B's (12288 vs 7680
+    dimensions) and no upstream file exists, so they are built once by
+    ``scripts/make_flux2_inpaint_embeds.py --model 9b``.
+    """
+
+    dependencies = [
+        'torch',
+        'diffusers>=0.37.1',
+        'safetensors',
+        'transformers>=5.1,<6',
+        'jinja2>=3.1.6',
+        'gguf>=0.10.0',
+        'accelerate>=0.26.0',
+        'hf_transfer'
+    ]
+
+    params = {
+        'model': {
+            'type': 'selector',
+            'options': [
+                'Q6_K',
+            ],
+            'value': 'Q6_K',
+            'display_name': 'Model'
+        },
+        'max_resolution': {
+            'type': 'selector',
+            'options': [
+                512,
+                768,
+                1024,
+                1280,
+                1536,
+                2048
+            ],
+            'value': 1024,
+            'display_name': 'Max Resolution'
+        },
+        'device': DEVICE_SELECTOR(),
+        'step': 4
+    }
+
+    # Literal paths only: the lazy registry evaluates this list by AST without
+    # importing the module, so it cannot resolve names or f-strings.
+    download_file_list = [
+        {
+            'url': 'https://huggingface.co/unsloth/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q6_K.gguf',
+            'files': 'data/models/flux-2-klein-9b-Q6_K.gguf',
+            # Without a hash a truncated download is accepted as valid and only
+            # fails later inside the GGUF reader.
+            'sha256_pre_calculated': '6405d601eb37c4625d023ea11bdc93fba06842a1e78f66119e7b5983a0eb9545'
+        },
+        # 4B template used to derive the gated 9B transformer config.
+        {
+            'url': 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/transformer/config.json',
+            'files': 'data/models/flux-2-klein-4b/transformer/config.json',
+        },
+        {
+            'url': 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/scheduler/scheduler_config.json',
+            'files': 'data/models/flux-2-klein-9b/scheduler/scheduler_config.json',
+        },
+        # Shared with the 4B module; already-present files are skipped.
+        {
+            'url': 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/config.json',
+            'files': 'data/models/flux-2-vae/config.json',
+        },
+        {
+            'url': 'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors',
+            'files': 'data/models/flux-2-vae/diffusion_pytorch_model.safetensors',
+            'sha256_pre_calculated': 'ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04'
+        }
+    ]
+
+    _load_model_keys = {'pipeline'}
+
+    def _resolve_transformer_config(self) -> str:
+        """Return the 9B transformer config, deriving it from the 4B template.
+
+        Only four numeric fields differ, and the gated repo means the real file
+        cannot be downloaded without an authorised Hugging Face token.
+        """
+        if osp.isfile(FLUX2_9B_TRANSFORMER_CONFIG):
+            return FLUX2_9B_TRANSFORMER_CONFIG
+
+        with open(FLUX2_4B_TRANSFORMER_CONFIG, 'r', encoding='utf8') as f:
+            config = json.load(f)
+        config.update(FLUX2_9B_CONFIG_OVERRIDES)
+        config['_name_or_path'] = 'black-forest-labs/FLUX.2-klein-9B/transformer'
+
+        os.makedirs(osp.dirname(FLUX2_9B_TRANSFORMER_CONFIG), exist_ok=True)
+        with open(FLUX2_9B_TRANSFORMER_CONFIG, 'w', encoding='utf8') as f:
+            json.dump(config, f, indent=2)
+        self.logger.info(f'Derived the 9B transformer config at {FLUX2_9B_TRANSFORMER_CONFIG}')
+        return FLUX2_9B_TRANSFORMER_CONFIG
+
+    def _load_model(self):
+        if not osp.isfile(FLUX2_9B_INPAINT_EMBEDS):
+            raise FileNotFoundError(
+                f'{FLUX2_9B_INPAINT_EMBEDS} is missing. Run '
+                '`python scripts/make_flux2_inpaint_embeds.py --model 9b` once: '
+                'the 9B text conditioning is 12288-dimensional and cannot reuse '
+                'the 4B prompt embeddings.'
+            )
+
+        from .flux_inpaint_pipeline import Flux2KleinInpaintPipeline, Flux2Transformer2DModel, AutoencoderKLFlux2
+        from safetensors.torch import load_file
+        from diffusers import GGUFQuantizationConfig
+        from diffusers.schedulers import FlowMatchEulerDiscreteScheduler
+
+        device = self.get_param_value('device')
+        transformer = Flux2Transformer2DModel.from_single_file(
+            FLUX2_9B_GGUF,
+            quantization_config=GGUFQuantizationConfig(compute_dtype=torch.bfloat16),
+            torch_dtype=torch.bfloat16,
+            config=self._resolve_transformer_config(),
+        )
+        self.prompt_embeds = load_file(FLUX2_9B_INPAINT_EMBEDS)['prompt_embeds'].to(
+            dtype=torch.bfloat16, device=device
+        )
+        vae = AutoencoderKLFlux2.from_pretrained(
+            'data/models/flux-2-vae'
+        ).to(device=device, dtype=torch.bfloat16)
+        # The downloaded 9B files carry no model_index.json, so the pipeline is
+        # built from components instead of a base directory.
+        scheduler = FlowMatchEulerDiscreteScheduler.from_pretrained(
+            FLUX2_9B_SCHEDULER_DIR, subfolder='scheduler'
+        )
+        pipeline = Flux2KleinInpaintPipeline(
+            scheduler=scheduler,
+            vae=vae,
+            text_encoder=None,
+            tokenizer=None,
+            transformer=transformer,
+        )
+        self.pipeline = pipeline.to(device=device)
