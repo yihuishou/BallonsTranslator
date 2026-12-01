@@ -975,6 +975,12 @@ class MultiExtractResolveCommand(QUndoCommand):
 
     The conflict payload travels with the text: undoing the choice must bring
     the badge back, otherwise the block would look reviewed with stale text.
+
+    The constructor writes the block because the source text edit owns the
+    authoritative copy of it until the next updateTextBlkList() sync. The
+    views are therefore refreshed from the first redo, which is the only call
+    QUndoStack.push() makes after construction: without it the panel keeps the
+    previous reading and the next sync writes that stale text back.
     """
 
     def __init__(
@@ -1002,6 +1008,10 @@ class MultiExtractResolveCommand(QUndoCommand):
     def redo(self) -> None:
         if self.op_counter == 0:
             self.op_counter += 1
+            # push() replays this once right after __init__ already resolved
+            # the block: only the mirrored widgets still need the new text.
+            if self.refresh is not None:
+                self.refresh(self.block)
             return
         self._apply(self.new_text, self.new_payload)
 

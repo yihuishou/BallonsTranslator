@@ -3108,6 +3108,12 @@ class MainWindow(mainwindow_cls):
         self._refresh_multi_extract_review_action()
 
     def _refresh_resolved_block(self, page: str, blk) -> None:
+        """Mirror a reviewed reading into the scene item and the source panel.
+
+        updateTextBlkList() reads the source text back from ``e_source``, so
+        this edit field has to carry the chosen reading; the item only loses
+        its badge.
+        """
         if self.imgtrans_proj.current_img != page:
             return
         blocks = self.imgtrans_proj.pages.get(page, [])
@@ -3122,7 +3128,7 @@ class MainWindow(mainwindow_cls):
             self.st_manager.textblk_item_list[index].refresh_conflict_badge()
         if index < len(self.st_manager.pairwidget_list):
             pair = self.st_manager.pairwidget_list[index]
-            pair.e_source.setPlainText(blk.get_text())
+            pair.e_source.setPlainTextAndKeepUndoStack(blk.get_text())
         self.canvas.update()
 
     def _refresh_multi_extract_review_action(self) -> None:

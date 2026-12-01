@@ -5,6 +5,11 @@ from qtpy.QtGui import QKeyEvent
 from qtpy.QtTest import QTest
 from qtpy.QtWidgets import QApplication
 
+try:
+    from qtpy.QtWidgets import QUndoStack
+except ImportError:
+    from qtpy.QtGui import QUndoStack
+
 from ballontranslator.ui.multi_extract_review_dialog import (
     ALL_FILTER,
     TEXT_FILTER,
@@ -399,9 +404,23 @@ class ResolveCommandTest(unittest.TestCase):
         )
 
         command.undo()
-        command.redo()  # skipped: the stack already pushed this command
+        command.redo()  # the first redo only syncs the views
 
-        self.assertEqual(refreshed, ['あ'])
+        self.assertEqual(refreshed, ['あ', 'あ'])
+
+    def test_first_redo_syncs_views_without_rewriting_the_block(self):
+        refreshed = []
+        block = make_block('あ', candidates=['あ1'])
+        command = MultiExtractResolveCommand(
+            block, 1, refresh=lambda blk: refreshed.append(blk.get_text())
+        )
+        stack = QUndoStack()
+
+        stack.push(command)
+
+        self.assertEqual(block.get_text(), 'あ1')
+        self.assertEqual(refreshed, ['あ1'])
+        self.assertEqual(stack.count(), 1)
 
 
 if __name__ == '__main__':

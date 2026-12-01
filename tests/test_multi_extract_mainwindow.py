@@ -136,6 +136,85 @@ class ApplyReadingTest(unittest.TestCase):
         MainWindow._refresh_resolved_block(host, 'a.jpg', make_block())
 
 
+class FakeSourceEdit:
+    """Source text field: the copy updateTextBlkList() reads back."""
+
+    def __init__(self, text=''):
+        self.text = text
+
+    def setPlainTextAndKeepUndoStack(self, text):
+        self.text = text
+
+    def toPlainText(self):
+        return self.text
+
+
+class FakeBadgeItem:
+    def __init__(self):
+        self.refreshed = 0
+
+    def refresh_conflict_badge(self):
+        self.refreshed += 1
+
+
+class TextModeApplyTest(unittest.TestCase):
+    """Applying inside the text editor must reach the source field."""
+
+    @classmethod
+    def setUpClass(cls):
+        qapp()
+
+    def _host(self, block):
+        from qtpy.QtGui import QUndoStack
+
+        stack = QUndoStack()
+        item = FakeBadgeItem()
+        pair = SimpleNamespace(e_source=FakeSourceEdit(block.get_text()))
+        host = SimpleNamespace(
+            imgtrans_proj=SimpleNamespace(current_img='a.jpg', pages={'a.jpg': [block]}),
+            canvas=SimpleNamespace(
+                textEditMode=lambda: True,
+                push_text_command=stack.push,
+                saved=[],
+                setProjSaveState=lambda value: host.canvas.saved.append(value),
+                update=lambda: None,
+            ),
+            st_manager=SimpleNamespace(
+                textblk_item_list=[item],
+                pairwidget_list=[pair],
+            ),
+            titleBar=SimpleNamespace(reviewMultiExtractAction=FakeAction()),
+        )
+        host._refresh_resolved_block = (
+            lambda page, blk: MainWindow._refresh_resolved_block(host, page, blk)
+        )
+        host._refresh_multi_extract_review_action = (
+            lambda: MainWindow._refresh_multi_extract_review_action(host)
+        )
+        return host, stack, item, pair
+
+    def test_the_push_path_updates_the_source_field(self):
+        block = make_block()
+        host, stack, item, pair = self._host(block)
+
+        MainWindow._apply_multi_extract_reading(host, 'a.jpg', block, 1)
+
+        self.assertEqual(stack.count(), 1)
+        self.assertEqual(block.get_text(), 'そういえは')
+        self.assertEqual(pair.e_source.toPlainText(), 'そういえは')
+        self.assertEqual(item.refreshed, 1)
+
+    def test_a_later_panel_sync_keeps_the_chosen_reading(self):
+        block = make_block()
+        host, _stack, _item, pair = self._host(block)
+        MainWindow._apply_multi_extract_reading(host, 'a.jpg', block, 1)
+
+        # SceneTextManager.updateTextBlkList() owns the source panel.
+        block.text = [pair.e_source.toPlainText()]
+
+        self.assertEqual(block.get_text(), 'そういえは')
+
+
 class FakeViewport:
     """Just enough of a view to report where its middle lands."""
 
