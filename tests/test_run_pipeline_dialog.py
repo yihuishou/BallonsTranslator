@@ -1394,6 +1394,10 @@ class RunPipelineDialogTests(unittest.TestCase):
             [row['name'].text() for row in dialog.multi_proofread_slot_rows],
             ['Default Translation', 'Translation \u2460', 'Translation \u2461'],
         )
+        self.assertFalse(hasattr(dialog, 'proofread_keep_loaded_checker'))
+        self.assertIsNone(
+            dialog.findChild(QWidget, 'RunPipelineProofreadSetting')
+        )
         self.assertFalse(dialog.run_button.isEnabled())
 
     def test_multi_proofread_slots_upload_and_rename(self):

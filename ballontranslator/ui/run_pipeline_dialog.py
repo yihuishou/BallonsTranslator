@@ -1848,32 +1848,6 @@ class RunPipelineDialog(QDialog):
         self.proofread_stats_label.setWordWrap(True)
         layout.addWidget(self.proofread_stats_label)
 
-        self._add_section_divider(layout, self.tr('Settings'), show_line=False)
-
-        setting_row = QWidget(page)
-        setting_row.setObjectName('RunPipelineProofreadSetting')
-        setting_layout = QHBoxLayout(setting_row)
-        setting_layout.setContentsMargins(2, 2, 2, 2)
-        setting_layout.setSpacing(7)
-        self.proofread_keep_loaded_checker = QCheckBox(setting_row)
-        self.proofread_keep_loaded_checker.setObjectName(
-            'RunPipelineKeepProofreadModel'
-        )
-        self.proofread_keep_loaded_checker.setChecked(
-            pcfg.text_correction_keep_loaded
-        )
-        self.proofread_keep_loaded_checker.toggled.connect(
-            self._on_proofread_keep_loaded_changed
-        )
-        setting_layout.addWidget(self.proofread_keep_loaded_checker)
-        setting_label = QLabel(
-            self.tr('Keep the model loaded after the run'), setting_row
-        )
-        setting_label.setObjectName('RunPipelineProofreadSettingLabel')
-        setting_layout.addWidget(setting_label)
-        setting_layout.addStretch()
-        layout.addWidget(setting_row)
-
         layout.addStretch()
         self._refresh_multi_proofread_stats()
         return page
@@ -1952,9 +1926,6 @@ class RunPipelineDialog(QDialog):
                 )
             self.proofread_stats_label.setText(message)
             self.run_button.setEnabled(False)
-
-    def _on_proofread_keep_loaded_changed(self, checked: bool) -> None:
-        pcfg.text_correction_keep_loaded = bool(checked)
 
     def _build_rendering_page(self) -> QWidget:
         page = QWidget(self)

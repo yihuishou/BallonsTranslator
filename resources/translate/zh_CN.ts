@@ -6290,11 +6290,6 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <translation>当前项目还没有译文，请先导入或翻译。</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1850" />
-            <source>Keep the model loaded after the run</source>
-            <translation>运行后保持模型常驻</translation>
-        </message>
-        <message>
             <source>Multi-Proofreading</source>
             <translation>多重校对</translation>
         </message>

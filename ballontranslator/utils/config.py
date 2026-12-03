@@ -554,8 +554,9 @@ class ProgramConfig(Config):
     show_trans_text: bool = True
     show_proof_text: bool = True
     # Chinese proofreading of translated text (ChineseErrorCorrector4-4B).
-    # The old pipeline stage is gone; these settings are shared by the
-    # multi-proofreading workflow and the manual page check.
+    # The old pipeline stage is gone; the keep-loaded switch now only controls
+    # the multi-proofreading workflow, while a manual page check always
+    # releases the model.
     text_correction_model_path: str = ''
     text_correction_device: str = ''
     text_correction_batch_size: int = 8
