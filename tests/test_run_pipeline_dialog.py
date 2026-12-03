@@ -113,11 +113,11 @@ class _MainWindowHost(SimpleNamespace):
     def _begin_extract_only_run(self) -> None:
         MainWindow._begin_extract_only_run(self)
 
-    def _begin_proofread_only_run(self) -> None:
-        MainWindow._begin_proofread_only_run(self)
-
     def _end_extract_only_run(self) -> None:
         MainWindow._end_extract_only_run(self)
+
+    def _start_multi_proofread_run(self, slots) -> None:
+        self.multi_proofread_runs.append(slots)
 
 
 
@@ -144,6 +144,7 @@ class RunPipelineDialogTests(unittest.TestCase):
         )
         RunPipelineDialog._page_range = (1, None)
         self._stage_states = [pcfg.module.stage_enabled(idx) for idx in range(4)]
+        self._multi_proofread_slots = list(pcfg.module.multi_proofread_slots)
         self._pipeline_mode = pcfg.run_pipeline_mode
         self._render_without_text_style_update = (
             pcfg.render_without_text_style_update
@@ -194,6 +195,7 @@ class RunPipelineDialogTests(unittest.TestCase):
         RunPipelineDialog._page_range = self._page_range
         for idx, enabled in enumerate(self._stage_states):
             pcfg.module.set_stage_enabled(idx, enabled)
+        pcfg.module.multi_proofread_slots = self._multi_proofread_slots
         (
             pcfg.show_textdetector_tool,
             pcfg.show_ocr_tool,
@@ -477,32 +479,20 @@ class RunPipelineDialogTests(unittest.TestCase):
                 'Rendering',
                 'Text Extraction',
                 'Multi-Pass Extraction',
-                'Proofreading',
+                'Multi-Proofreading',
             ],
         )
         module_buttons = dialog.findChildren(PipelineModuleButton, 'RunPipelineModuleButton')
-        # Detection, OCR, Inpainting, Translation, and the module-less
-        # proofreading switch all use the same stage button.
-        self.assertEqual(len(module_buttons), 5)
+        # The automation pipeline runs detection, OCR, translation and
+        # inpainting only; proofreading is a separate workflow.
+        self.assertEqual(len(module_buttons), 4)
         activators = dialog.findChildren(
             PipelineModuleActivator,
             'RunPipelineModuleActivator',
         )
         self.assertEqual(len(activators), 4)
         self.assertTrue(all(not activator.selector.isHidden() for activator in activators))
-        # Proofreading is opt-in: it loads an 8 GB model on first use.
-        self.assertTrue(all(button.isChecked() for button in module_buttons[:4]))
-        self.assertFalse(module_buttons[4].isChecked())
-        self.assertEqual(module_buttons[4].property('stageIndex'), 4)
-        # The module-less stage shows its name where a module selector would
-        # sit, so the row lines up with the other four.
-        proofread_activator = dialog.module_activators[4]
-        self.assertEqual(proofread_activator.label.text(), 'Proofreading')
-        self.assertIs(proofread_activator.label.property('moduleActive'), False)
-        module_buttons[4].click()
-        self.assertIs(proofread_activator.label.property('moduleActive'), True)
-        module_buttons[4].click()
-        self.assertIs(proofread_activator.label.property('moduleActive'), False)
+        self.assertTrue(all(button.isChecked() for button in module_buttons))
         module_buttons[0].click()
         self.assertFalse(module_buttons[0].isChecked())
         self.assertFalse(pcfg.module.enable_detect)
@@ -520,7 +510,7 @@ class RunPipelineDialogTests(unittest.TestCase):
                 label.text()
                 for label in dialog.findChildren(QLabel, 'RunPipelineSectionTitle')
             },
-            {'Activate Modules', 'Settings'},
+            {'Activate Modules', 'Activate Translations', 'Settings'},
         )
         self.assertIsNotNone(dialog.findChild(QDockWidget, 'RunPipelineContentDock'))
         stack = dialog.findChild(QStackedWidget, 'RunPipelineContentStack')
@@ -1142,6 +1132,7 @@ class RunPipelineDialogTests(unittest.TestCase):
         owner = _MainWindowHost(
             imgtrans_proj=SimpleNamespace(is_all_pages_no_text=True),
             _extract_stage_backup=None,
+            multi_proofread_runs=[],
             on_run_imgtrans=lambda **kwargs: calls.append(kwargs),
             module_manager=SimpleNamespace(
                 translator_metadata=lambda: {},
@@ -1164,8 +1155,9 @@ class RunPipelineDialogTests(unittest.TestCase):
             preserve_style = False
             extract_only = False
             multi_extract = False
-            proofread_only = False
+            multi_proofread = False
             multi_slots = []
+            proofread_slots = [{'name': 'Default', 'path': 'a.txt'}]
             pages = ['page-2']
             deleted_count = 0
 
@@ -1194,11 +1186,14 @@ class RunPipelineDialogTests(unittest.TestCase):
             def is_multi_extract_mode(self):
                 return self.multi_extract
 
-            def is_proofread_mode(self):
-                return self.proofread_only
+            def is_multi_proofread_mode(self):
+                return self.multi_proofread
 
             def enabled_multi_extract_slots(self):
                 return self.multi_slots
+
+            def enabled_multi_proofread_slots(self):
+                return self.proofread_slots
 
             def setModuleSelection(self, _module_type, _module_name):
                 pass
@@ -1235,17 +1230,13 @@ class RunPipelineDialogTests(unittest.TestCase):
 
             calls.clear()
             FakeDialog.result = FakeDialog.RUN
-            FakeDialog.proofread_only = True
-            pcfg.module.set_stage_enabled(0, True)
-            pcfg.module.set_stage_enabled(1, True)
+            FakeDialog.multi_proofread = True
             MainWindow.run_imgtrans(owner)
-            # Proofreading covers the whole project, not the pipeline page range.
-            self.assertEqual(calls, [{}])
-            # Only its own stage ran, and the switches came back afterwards.
-            self.assertTrue(pcfg.module.enable_detect)
-            self.assertTrue(pcfg.module.enable_ocr)
-            self.assertFalse(pcfg.module.enable_proofread)
-            FakeDialog.proofread_only = False
+            # Multi-proofreading hands its uploaded slots to its own runner;
+            # it never starts the image pipeline.
+            self.assertEqual(calls, [])
+            self.assertEqual(owner.multi_proofread_runs, [FakeDialog.proofread_slots])
+            FakeDialog.multi_proofread = False
 
             calls.clear()
             FakeDialog.result = FakeDialog.RENDER
@@ -1382,52 +1373,55 @@ class RunPipelineDialogTests(unittest.TestCase):
         self.assertEqual(pcfg.run_pipeline_mode, 'automation')
         dialog.close()
 
-    def test_proofread_workflow_shows_its_own_page(self):
+    def test_multi_proofread_workflow_shows_its_own_page(self):
         dialog = RunPipelineDialog()
         dialog.show()
         self.addCleanup(dialog.close)
 
         dialog.workflow_selector.setCurrentIndex(4)
 
-        self.assertTrue(dialog.is_proofread_mode())
+        self.assertTrue(dialog.is_multi_proofread_mode())
         self.assertFalse(dialog.is_extraction_mode())
-        self.assertEqual(pcfg.run_pipeline_mode, 'proofread')
+        self.assertEqual(pcfg.run_pipeline_mode, 'multi_proofread')
         self.assertEqual(dialog.content_stack.currentIndex(), 3)
         self.assertTrue(dialog.run_button.isVisible())
-        # Continue resumes unfinished stages; proofreading has nothing to resume.
+        # Continue resumes unfinished stages; uploaded translations have none.
         self.assertFalse(dialog.continue_button.isVisible())
         self.assertFalse(dialog.render_button.isVisible())
-        self.assertEqual(dialog.run_button.text(), 'Start Proofreading')
-
-    def test_proofread_workflow_counts_translated_blocks(self):
-        project = SimpleNamespace(
-            pages={
-                'p1': [SimpleNamespace(translation='我跟我朋友去。')],
-                'p2': [SimpleNamespace(translation='   ')],
-                'p3': [],
-            },
-            get_page_progress=lambda page: False,
+        self.assertEqual(dialog.run_button.text(), 'Start Multi-Proofreading')
+        self.assertEqual(len(dialog.multi_proofread_slot_rows), 3)
+        self.assertEqual(
+            [row['name'].text() for row in dialog.multi_proofread_slot_rows],
+            ['Default Translation', 'Translation \u2460', 'Translation \u2461'],
         )
-        dialog = RunPipelineDialog(project=project)
-        dialog.show()
-        self.addCleanup(dialog.close)
+        self.assertFalse(dialog.run_button.isEnabled())
 
-        dialog.workflow_selector.setCurrentIndex(4)
+    def test_multi_proofread_slots_upload_and_rename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'translation.txt')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write('### p1\n1. 今天天气不错\n\n### p2\n1. 他回来了\n')
+            dialog = RunPipelineDialog()
+            dialog.show()
+            self.addCleanup(dialog.close)
+            dialog.workflow_selector.setCurrentIndex(4)
 
-        self.assertEqual(dialog._proofread_targets(), (3, 1, 1))
-        self.assertIn('1', dialog.proofread_stats_label.text())
-        self.assertTrue(dialog.run_button.isEnabled())
+            first = dialog.multi_proofread_slot_rows[0]
+            first['file'].set_path(path)
+            first['name'].setText('我的译文')
+            second = dialog.multi_proofread_slot_rows[1]
+            second['enabled'].setChecked(True)
+            second['file'].set_path(path)
 
-        empty = RunPipelineDialog(
-            project=SimpleNamespace(
-                pages={'p1': []},
-                get_page_progress=lambda page: False,
+            slots = dialog.enabled_multi_proofread_slots()
+            self.assertEqual(len(slots), 2)
+            self.assertEqual(slots[0]['name'], '我的译文')
+            self.assertEqual(slots[1]['name'], 'Translation \u2460')
+            self.assertEqual(
+                pcfg.module.normalized_multi_proofread_slots()[0]['path'], path
             )
-        )
-        empty.show()
-        self.addCleanup(empty.close)
-        empty.workflow_selector.setCurrentIndex(4)
-        self.assertFalse(empty.run_button.isEnabled())
+            self.assertIn('2', dialog.proofread_stats_label.text())
+            self.assertTrue(dialog.run_button.isEnabled())
 
     def test_text_extraction_workflow_hides_image_rewriting_stages(self):
         dialog = RunPipelineDialog()
@@ -2101,6 +2095,8 @@ class RunPipelineDialogTests(unittest.TestCase):
             num_pages=1,
             get_blklist_byidx=lambda _: blocks,
             set_current_img_byidx=lambda _: None,
+            idx2pagename=lambda _: '001.png',
+            get_page_progress=lambda _page, _code: True,
             save=lambda: None,
         )
         owner = SimpleNamespace(

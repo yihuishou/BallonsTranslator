@@ -988,20 +988,31 @@ class MultiExtractResolveCommand(QUndoCommand):
         block: TextBlock,
         pass_index: int,
         refresh: Optional[Callable[[TextBlock], None]] = None,
+        payload_attr: str = 'multi_extract',
+        text_attr: str = 'text',
     ) -> None:
         super().__init__()
         self.block = block
         self.refresh = refresh
-        self.old_text = list(block.text) if isinstance(block.text, list) else block.text
-        self.old_payload = dict(getattr(block, 'multi_extract', None) or {})
-        resolve(block, pass_index)
-        self.new_text = list(block.text) if isinstance(block.text, list) else block.text
+        self.payload_attr = payload_attr
+        self.text_attr = text_attr
+        old_text = getattr(block, text_attr)
+        # ``proofread`` is a string; only the source ``text`` is a line list.
+        self.old_text = list(old_text) if isinstance(old_text, list) else old_text
+        self.old_payload = dict(getattr(block, payload_attr, None) or {})
+        resolve(block, pass_index, payload_attr, text_attr)
+        new_text = getattr(block, text_attr)
+        self.new_text = list(new_text) if isinstance(new_text, list) else new_text
         self.new_payload = {}
         self.op_counter = 0
 
     def _apply(self, text, payload) -> None:
-        self.block.text = list(text) if isinstance(text, list) else text
-        self.block.multi_extract = dict(payload)
+        setattr(
+            self.block,
+            self.text_attr,
+            list(text) if isinstance(text, list) else text,
+        )
+        setattr(self.block, self.payload_attr, dict(payload))
         if self.refresh is not None:
             self.refresh(self.block)
 

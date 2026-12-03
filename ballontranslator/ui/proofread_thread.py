@@ -41,6 +41,50 @@ class ProofreadThread(ThreadBase):
         self.proofread_done.emit(corrected)
 
 
+class MultiProofreadThread(ThreadBase):
+    """Proofread every uploaded translation off the UI thread.
+
+    Each slot is a ``{'name': str, 'texts': {page: [text, ...]}}`` dict. The
+    worker only produces text; the UI thread writes candidates into blocks
+    after ``proofread_done``.
+    """
+
+    proofread_done = Signal(object)
+
+    _thread_error_msg = 'Multi-proofreading failed.'
+
+    def __init__(self, variants: Sequence[dict], *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.variants = list(variants)
+        self.job = self._proofread
+
+    def _proofread(self) -> None:
+        from ballontranslator.modules.text_correction import proofread_translations
+
+        results = []
+        for variant in self.variants:
+            pages = variant['texts']
+            texts = [text for page_texts in pages.values() for text in page_texts]
+            corrected = proofread_translations(
+                texts,
+                model_dir=pcfg.text_correction_model_path,
+                device=pcfg.text_correction_device,
+                batch_size=pcfg.text_correction_batch_size,
+                prompt=pcfg.text_correction_prompt,
+                max_new_tokens=pcfg.text_correction_max_new_tokens,
+                release_after=not pcfg.text_correction_keep_loaded,
+            )
+            iterator = iter(corrected)
+            results.append({
+                'name': variant['name'],
+                'texts': {
+                    page: [next(iterator) for _ in page_texts]
+                    for page, page_texts in pages.items()
+                },
+            })
+        self.proofread_done.emit(results)
+
+
 class ProofreadModelThread(ThreadBase):
     """Fetch the proofreading weights before the first run.
 

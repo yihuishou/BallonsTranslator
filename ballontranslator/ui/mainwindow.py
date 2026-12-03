@@ -83,6 +83,13 @@ from ballontranslator.utils.multi_extract import (
     merge_passes,
     resolve,
 )
+from ballontranslator.utils.multi_proofread import (
+    PAYLOAD_ATTR as MULTI_PROOFREAD_PAYLOAD_ATTR,
+    TEXT_ATTR as MULTI_PROOFREAD_TEXT_ATTR,
+    dump_mismatches,
+    load_translation_dump,
+    merge_proofread_variants,
+)
 from . import shared_widget as SW
 from .custom_widget import MessageBox, FrameLessMessageBox, ImgtransProgressMessageBox, ProgressMessageBox
 
@@ -140,7 +147,6 @@ STAGE_FLAG_NAMES = (
     'enable_ocr',
     'enable_inpaint',
     'enable_translate',
-    'enable_proofread',
 )
 
 
@@ -201,6 +207,8 @@ class MainWindow(mainwindow_cls):
         # Open multi-pass review window; it lives beside the canvas so the
         # reviewed block stays visible while the list is walked.
         self._multi_extract_review_dialog: Optional[MultiExtractReviewDialog] = None
+        self._multi_proofread_review_dialog: Optional[MultiExtractReviewDialog] = None
+        self.multi_proofread_thread = None
 
         self.setupThread()
         self.setupUi()
@@ -351,6 +359,9 @@ class MainWindow(mainwindow_cls):
         self.titleBar.review_multi_extract_trigger.connect(
             self.on_review_multi_extract
         )
+        self.titleBar.review_multi_proofread_trigger.connect(
+            self.on_review_multi_proofread
+        )
         self.bottomBar = BottomBar(self)
         self.bottomBar.textedit_checkchanged.connect(self.setTextEditMode)
         self.bottomBar.paintmode_checkchanged.connect(self.setPaintMode)
@@ -405,6 +416,9 @@ class MainWindow(mainwindow_cls):
         self.st_manager.new_textblk.connect(self.canvas.search_widget.on_new_textblk)
         self.st_manager.review_multi_extract_requested.connect(
             self.on_review_multi_extract
+        )
+        self.st_manager.review_multi_proofread_requested.connect(
+            self.on_review_multi_proofread
         )
         self.canvas.search_widget.pairwidget_list = self.st_manager.pairwidget_list
         self.canvas.search_widget.textblk_item_list = self.st_manager.textblk_item_list
@@ -824,6 +838,10 @@ class MainWindow(mainwindow_cls):
         if pcfg.let_textstyle_indep_flag and not shared.HEADLESS:
             self.load_textstyle_from_proj_dir(from_proj=True)
         self._refresh_multi_extract_review_action()
+        self._refresh_multi_proofread_review_action()
+        dialog = self._multi_proofread_review_dialog
+        if dialog is not None and dialog.project is not self.imgtrans_proj:
+            dialog.reject()
 
     def load_textstyle_from_proj_dir(self, from_proj=False):
         if from_proj:
@@ -2379,19 +2397,17 @@ class MainWindow(mainwindow_cls):
                     dialog.enabled_multi_extract_slots(),
                 )
                 return
+            if dialog.is_multi_proofread_mode():
+                self._start_multi_proofread_run(
+                    dialog.enabled_multi_proofread_slots()
+                )
+                return
             extract_only = dialog.is_extraction_mode()
-            proofread_only = dialog.is_proofread_mode()
             if extract_only:
                 self._begin_extract_only_run()
-            elif proofread_only:
-                self._begin_proofread_only_run()
             try:
                 if result == RunPipelineDialog.CONTINUE:
                     self.on_run_imgtrans(continue_mode=True)
-                elif proofread_only:
-                    # Covers the whole project: an imported translation has no
-                    # "unfinished" pages to continue from.
-                    self.on_run_imgtrans()
                 else:
                     self.on_run_imgtrans(pages_to_process=dialog.selected_pages())
             finally:
@@ -2399,6 +2415,76 @@ class MainWindow(mainwindow_cls):
                     self._end_extract_only_run()
         finally:
             dialog.deleteLater()
+
+    def _start_multi_proofread_run(self, slots: List[dict]) -> None:
+        """Proofread every uploaded translation, then compare their results.
+
+        The dumps are parsed on the UI thread because they are small text
+        files; inference runs in ``MultiProofreadThread``. A slot whose page
+        names or block counts do not match the project is skipped for those
+        pages instead of overwriting unrelated text.
+        """
+        if not slots:
+            create_info_dialog(
+                self.tr('Upload at least one translation file first.')
+            )
+            return
+        variants = []
+        notices = []
+        for slot in slots:
+            texts = load_translation_dump(slot['path'])
+            problems = dump_mismatches(self.imgtrans_proj.pages, texts)
+            if problems:
+                notices.append(
+                    f"{slot['name']}: {'; '.join(problems)}"
+                )
+            variants.append({'name': slot['name'], 'texts': texts})
+        if not any(variant['texts'] for variant in variants):
+            create_info_dialog(
+                self.tr('No uploaded translation matched this project.')
+            )
+            return
+        if notices:
+            LOGGER.warning(
+                'Multi-proofreading skipped unmatched text: %s',
+                ' | '.join(notices),
+            )
+        from .proofread_thread import MultiProofreadThread
+
+        thread = MultiProofreadThread(variants, self)
+        thread.proofread_done.connect(self._on_multi_proofread_done)
+        self.multi_proofread_thread = thread
+        thread.start()
+
+    def _on_multi_proofread_done(self, results: List[dict]) -> None:
+        """Write the default reading and offer the differences for review."""
+        thread = self.multi_proofread_thread
+        self.multi_proofread_thread = None
+        if thread is not None:
+            thread.deleteLater()
+        marked = merge_proofread_variants(self.imgtrans_proj.pages, results)
+        self.canvas.clear_undostack(update_saved_step=True)
+        if self.imgtrans_proj.current_img in self.imgtrans_proj.pages:
+            self.st_manager.updateSceneTextitems()
+        # updateTextBlkList() reads the editor back into the blocks, so sync the
+        # proofread boxes only after the scene has been rebuilt.
+        page = self.imgtrans_proj.current_block_list()
+        if page:
+            self.st_manager.apply_proofread(page)
+        if marked and not pcfg.show_proof_text:
+            self.st_manager.formatpanel.proofBtn.setCheckState(True)
+            self.show_proof_text(True)
+        self.canvas.setProjSaveState(True)
+        try:
+            self.imgtrans_proj.save()
+        except Exception as error:
+            LOGGER.error('Could not save multi-proofreading results: %s', error)
+        self._refresh_multi_proofread_review_action()
+        create_info_dialog(
+            self.tr(
+                'Multi-proofreading finished: {count} blocks to review.'
+            ).format(count=marked)
+        )
 
     def _start_multi_extract_run(self, pages: List[str], slots: List[dict]) -> None:
         """Run each enabled slot in turn, then merge what they read.
@@ -2542,6 +2628,7 @@ class MainWindow(mainwindow_cls):
         # so the usual end-of-run bookkeeping still has to happen here.
         self.on_imgtrans_pipeline_finished()
         self._refresh_multi_extract_review_action()
+        self._refresh_multi_proofread_review_action()
         if not merge:
             return
         create_info_dialog(
@@ -2627,23 +2714,6 @@ class MainWindow(mainwindow_cls):
         }
         pcfg.module.enable_inpaint = False
         pcfg.module.enable_translate = False
-        pcfg.module.enable_proofread = False
-
-    def _begin_proofread_only_run(self) -> None:
-        """Run only the proofreading stage, whatever its switch says.
-
-        The workflow exists for translations that were produced elsewhere: it
-        must not re-read the image, re-translate, or repaint anything.
-        """
-        self._end_extract_only_run()
-        self._extract_stage_backup = {
-            name: getattr(pcfg.module, name) for name in STAGE_FLAG_NAMES
-        }
-        pcfg.module.enable_detect = False
-        pcfg.module.enable_ocr = False
-        pcfg.module.enable_inpaint = False
-        pcfg.module.enable_translate = False
-        pcfg.module.enable_proofread = True
 
     def _end_extract_only_run(self) -> None:
         backup = self._extract_stage_backup
@@ -2673,10 +2743,8 @@ class MainWindow(mainwindow_cls):
         enable_ocr = pcfg.module.enable_ocr and not render_only
         enable_translate = pcfg.module.enable_translate and not render_only
         enable_inpaint = pcfg.module.enable_inpaint and not render_only
-        enable_proofread = pcfg.module.enable_proofread and not render_only
         all_disabled = not (
             enable_detect or enable_ocr or enable_translate or enable_inpaint
-            or enable_proofread
         )
         
         all_page_names = list(self.imgtrans_proj.pages)
@@ -3063,6 +3131,7 @@ class MainWindow(mainwindow_cls):
         if dialog is not None:
             dialog.deleteLater()
         self._refresh_multi_extract_review_action()
+        self._refresh_multi_proofread_review_action()
 
     def _locate_multi_extract_block(self, page: str, blk: TextBlock) -> None:
         """Show the reviewed block on the canvas: its page, then its center.
@@ -3106,13 +3175,20 @@ class MainWindow(mainwindow_cls):
             # Not every review path has an undo entry to mark the project dirty.
             self.canvas.setProjSaveState(True)
         self._refresh_multi_extract_review_action()
+        self._refresh_multi_proofread_review_action()
 
-    def _refresh_resolved_block(self, page: str, blk) -> None:
-        """Mirror a reviewed reading into the scene item and the source panel.
+    def _refresh_resolved_block(
+        self,
+        page: str,
+        blk,
+        text_attr: str = 'text',
+        payload_attr: str = 'multi_extract',
+    ) -> None:
+        """Mirror a reviewed reading into the scene item and the editor panel.
 
-        updateTextBlkList() reads the source text back from ``e_source``, so
-        this edit field has to carry the chosen reading; the item only loses
-        its badge.
+        updateTextBlkList() reads the source and proofread text back from the
+        pair widgets, so the edited field has to carry the chosen reading; the
+        item only loses its badge.
         """
         if self.imgtrans_proj.current_img != page:
             return
@@ -3128,7 +3204,10 @@ class MainWindow(mainwindow_cls):
             self.st_manager.textblk_item_list[index].refresh_conflict_badge()
         if index < len(self.st_manager.pairwidget_list):
             pair = self.st_manager.pairwidget_list[index]
-            pair.e_source.setPlainTextAndKeepUndoStack(blk.get_text())
+            if text_attr == 'text':
+                pair.e_source.setPlainTextAndKeepUndoStack(blk.get_text())
+            else:
+                pair.set_proofread_text(getattr(blk, text_attr))
         self.canvas.update()
 
     def _refresh_multi_extract_review_action(self) -> None:
@@ -3137,6 +3216,95 @@ class MainWindow(mainwindow_cls):
         if action is None:
             return
         action.setEnabled(conflict_count(self.imgtrans_proj.pages) > 0)
+
+    def _refresh_multi_proofread_review_action(self) -> None:
+        title_bar = getattr(self, 'titleBar', None)
+        action = getattr(title_bar, 'reviewMultiProofreadAction', None)
+        if action is None:
+            return
+        action.setEnabled(
+            conflict_count(
+                self.imgtrans_proj.pages, MULTI_PROOFREAD_PAYLOAD_ATTR
+            ) > 0
+        )
+
+    def on_review_multi_proofread(self) -> None:
+        pending = conflict_count(
+            self.imgtrans_proj.pages, MULTI_PROOFREAD_PAYLOAD_ATTR
+        )
+        if pending == 0:
+            create_info_dialog(self.tr('No multi-proofreading differences to review.'))
+            return
+        dialog = self._multi_proofread_review_dialog
+        if dialog is not None:
+            if dialog.project is self.imgtrans_proj:
+                dialog.refresh()
+                dialog.show()
+                dialog.raise_()
+                dialog.activateWindow()
+                return
+            dialog.reject()
+        dialog = MultiExtractReviewDialog(
+            self.imgtrans_proj,
+            apply_callback=self._apply_multi_proofread_reading,
+            locate_callback=self._locate_multi_extract_block,
+            parent=self,
+            payload_attr=MULTI_PROOFREAD_PAYLOAD_ATTR,
+            text_attr=MULTI_PROOFREAD_TEXT_ATTR,
+            title=self.tr('Review Multi-Proofreading'),
+            apply_label=self.tr('Apply to proofreading'),
+            weak_label=self.tr('Single translation'),
+            hint=self.tr(
+                'Applying overwrites the proofreading of this block. '
+                'Red outlines mark the characters that differ between translations.'
+            ),
+        )
+        self._multi_proofread_review_dialog = dialog
+        dialog.finished.connect(self._on_multi_proofread_review_closed)
+        dialog.show()
+        self._place_multi_extract_review_dialog(dialog)
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _on_multi_proofread_review_closed(self, _result: int) -> None:
+        dialog = self._multi_proofread_review_dialog
+        self._multi_proofread_review_dialog = None
+        if dialog is not None:
+            dialog.deleteLater()
+        self._refresh_multi_proofread_review_action()
+
+    def _apply_multi_proofread_reading(
+        self,
+        page: str,
+        blk,
+        pass_index: int,
+    ) -> None:
+        refresh = partial(
+            self._refresh_resolved_block,
+            page,
+            text_attr=MULTI_PROOFREAD_TEXT_ATTR,
+            payload_attr=MULTI_PROOFREAD_PAYLOAD_ATTR,
+        )
+        if self.imgtrans_proj.current_img == page and self.canvas.textEditMode():
+            self.canvas.push_text_command(
+                MultiExtractResolveCommand(
+                    blk,
+                    pass_index,
+                    refresh,
+                    payload_attr=MULTI_PROOFREAD_PAYLOAD_ATTR,
+                    text_attr=MULTI_PROOFREAD_TEXT_ATTR,
+                )
+            )
+        else:
+            resolve(
+                blk,
+                pass_index,
+                MULTI_PROOFREAD_PAYLOAD_ATTR,
+                MULTI_PROOFREAD_TEXT_ATTR,
+            )
+            refresh(blk)
+            self.canvas.setProjSaveState(True)
+        self._refresh_multi_proofread_review_action()
 
     def on_import_src_txt(self):
         selected_file = ''

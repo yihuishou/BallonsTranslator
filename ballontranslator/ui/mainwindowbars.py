@@ -335,12 +335,18 @@ class TitleBar(Widget):
         self.reviewMultiExtractAction = actionReviewMultiExtract
         self.review_multi_extract_trigger = actionReviewMultiExtract.triggered
 
+        actionReviewMultiProofread = QAction(self.tr('Review Multi-Proofreading'), self)
+        actionReviewMultiProofread.setEnabled(False)
+        self.reviewMultiProofreadAction = actionReviewMultiProofread
+        self.review_multi_proofread_trigger = actionReviewMultiProofread.triggered
+
         editMenu = QMenu(self.editToolBtn)
         editMenu.addActions([undoAction, redoAction])
         editMenu.addSeparator()
         editMenu.addActions([pageSearchAction, globalSearchAction, replaceOCRkeyword, replacePreMTkeyword, replaceMTkeyword])
         editMenu.addSeparator()
         editMenu.addAction(actionReviewMultiExtract)
+        editMenu.addAction(actionReviewMultiProofread)
         self.editToolBtn.setMenu(editMenu)
         self.editToolBtn.setPopupMode(QToolButton.InstantPopup)
 

@@ -105,6 +105,7 @@ class ApplyReadingTest(unittest.TestCase):
         host._refresh_multi_extract_review_action = (
             lambda: MainWindow._refresh_multi_extract_review_action(host)
         )
+        host._refresh_multi_proofread_review_action = lambda: None
         return host
 
     def test_applying_outside_text_mode_writes_text_and_marks_the_project(self):
@@ -191,6 +192,7 @@ class TextModeApplyTest(unittest.TestCase):
         host._refresh_multi_extract_review_action = (
             lambda: MainWindow._refresh_multi_extract_review_action(host)
         )
+        host._refresh_multi_proofread_review_action = lambda: None
         return host, stack, item, pair
 
     def test_the_push_path_updates_the_source_field(self):
@@ -391,6 +393,7 @@ class ReviewWindowTest(unittest.TestCase):
             screen=lambda: FakeScreen(QRect(0, 0, 1920, 1080)),
         )
         host._refresh_multi_extract_review_action = lambda: None
+        host._refresh_multi_proofread_review_action = lambda: None
         host._apply_multi_extract_reading = lambda page, blk, index: None
         host._locate_multi_extract_block = lambda page, blk: None
         host._on_multi_extract_review_closed = (

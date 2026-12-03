@@ -152,6 +152,9 @@ class TextBlock:
     # Unresolved multi-pass extraction disagreement; see utils/multi_extract.py.
     # Empty for blocks that came from a single detection+OCR pass.
     multi_extract: dict = field(default_factory = lambda: dict())
+    # Unresolved multi-proofreading disagreement; see utils/multi_proofread.py.
+    # Candidate readings live here while the chosen one is in ``proofread``.
+    multi_proofread: dict = field(default_factory = lambda: dict())
 
     @property
     def vertical(self):

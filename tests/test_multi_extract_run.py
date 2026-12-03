@@ -124,11 +124,11 @@ class MultiExtractDialogTest(unittest.TestCase):
                 'Rendering',
                 'Text Extraction',
                 'Multi-Pass Extraction',
-                'Proofreading',
+                'Multi-Proofreading',
             ],
         )
         self.assertEqual(RunPipelineDialog.WORKFLOW_MODES[3], 'multi_extraction')
-        self.assertEqual(RunPipelineDialog.WORKFLOW_MODES[4], 'proofread')
+        self.assertEqual(RunPipelineDialog.WORKFLOW_MODES[4], 'multi_proofread')
 
     def test_selecting_the_workflow_switches_page_and_buttons(self):
         dialog = self._dialog()
@@ -206,6 +206,7 @@ class MultiExtractRunTest(unittest.TestCase):
             lambda state, attempt=0: MainWindow._launch_multi_extract_pass(host, state, attempt)
         )
         host._end_extract_only_run = lambda: None
+        host._refresh_multi_proofread_review_action = lambda: None
         host.on_imgtrans_pipeline_finished = lambda: host.cleanup.append(True)
         host._refresh_multi_extract_review_action = lambda: None
         host._merge_multi_extract_pages = (

@@ -219,11 +219,13 @@ def merge_passes(
     return MergeResult(blocks=sort_regions(merged), conflicts=conflicts)
 
 
-def conflict_payload(conflict: MergeConflict) -> dict:
+def conflict_payload(conflict: MergeConflict, names: Sequence[str] = ()) -> dict:
     """Attachable form of a conflict, stored on the block for the reviewer.
 
     Only the readings are kept: geometry always comes from the chosen pass, so
-    a candidate never needs to bring its own box.
+    a candidate never needs to bring its own box. ``names`` lets another
+    workflow (multi-proofreading) label its sources without changing the
+    payload shape.
 
     >>> a, b = TextBlock(_bounding_rect=[0, 0, 10, 10]), TextBlock(_bounding_rect=[0, 0, 10, 10])
     >>> a.text, b.text = ['あ'], ['い']
@@ -231,7 +233,7 @@ def conflict_payload(conflict: MergeConflict) -> dict:
     >>> payload['chosen'], payload['support'], payload['candidates']
     (0, [0, 1], [{'pass': 1, 'text': ['い']}])
     """
-    return {
+    payload = {
         'chosen': conflict.chosen_pass,
         'support': list(conflict.support),
         'candidates': [
@@ -239,6 +241,9 @@ def conflict_payload(conflict: MergeConflict) -> dict:
             for pass_index, block in conflict.candidates
         ],
     }
+    if names:
+        payload['names'] = list(names)
+    return payload
 
 
 def _as_lines(text) -> List[str]:
@@ -274,16 +279,19 @@ def apply_conflict_payloads(result: MergeResult) -> int:
     return marked
 
 
-def has_conflict(block: TextBlock) -> bool:
-    """True while a block still carries an unreviewed multi-pass payload.
+def has_conflict(block: TextBlock, payload_attr: str = 'multi_extract') -> bool:
+    """True while a block still carries an unreviewed comparison payload.
 
     >>> has_conflict(TextBlock())
     False
     """
-    return bool(getattr(block, 'multi_extract', None))
+    return bool(getattr(block, payload_attr, None))
 
 
-def iter_conflicts(pages) -> List[Tuple[str, TextBlock]]:
+def iter_conflicts(
+    pages,
+    payload_attr: str = 'multi_extract',
+) -> List[Tuple[str, TextBlock]]:
     """Every unreviewed block of a project, in page order.
 
     >>> pages = {'a.jpg': [TextBlock()]}
@@ -293,21 +301,29 @@ def iter_conflicts(pages) -> List[Tuple[str, TextBlock]]:
     found = []
     for page_name, blocks in pages.items():
         for block in blocks:
-            if has_conflict(block):
+            if has_conflict(block, payload_attr):
                 found.append((page_name, block))
     return found
 
 
-def conflict_count(pages) -> int:
+def conflict_count(pages, payload_attr: str = 'multi_extract') -> int:
     """Number of unreviewed blocks in a project.
 
     >>> conflict_count({'a.jpg': [TextBlock(), TextBlock()]})
     0
     """
-    return sum(1 for blocks in pages.values() for block in blocks if has_conflict(block))
+    return sum(
+        1
+        for blocks in pages.values()
+        for block in blocks
+        if has_conflict(block, payload_attr)
+    )
 
 
-def readings(block: TextBlock) -> List[Tuple[int, List[str]]]:
+def readings(
+    block: TextBlock,
+    payload_attr: str = 'multi_extract',
+) -> List[Tuple[int, List[str]]]:
     """Readings a reviewer can choose from: the chosen pass first.
 
     >>> block = TextBlock()
@@ -316,7 +332,7 @@ def readings(block: TextBlock) -> List[Tuple[int, List[str]]]:
     >>> readings(block)
     [(0, ['あ']), (1, ['い'])]
     """
-    payload = getattr(block, 'multi_extract', None) or {}
+    payload = getattr(block, payload_attr, None) or {}
     options = [(payload.get('chosen', 0), _as_lines(block.text))]
     for candidate in payload.get('candidates', []):
         options.append((candidate['pass'], _as_lines(candidate['text'])))
@@ -376,12 +392,19 @@ def diff_readings(texts: Sequence[str]) -> List[List[Tuple[str, bool]]]:
     return rows
 
 
-def resolve(block: TextBlock, pass_index: int) -> Tuple[List[str], dict]:
+def resolve(
+    block: TextBlock,
+    pass_index: int,
+    payload_attr: str = 'multi_extract',
+    text_attr: str = 'text',
+) -> Tuple[List[str], dict]:
     """Apply one reading to the block and clear its conflict.
 
-    Returns the previous text and payload so a caller can undo the change.
-    Choosing the pass that already supplied the text only marks the block as
-    reviewed.
+    ``payload_attr``/``text_attr`` let the same review flow handle
+    multi-proofreading, where the chosen reading belongs in the proofreading
+    column instead of the source text. Returns the previous text and payload so
+    a caller can undo the change. Choosing the pass that already supplied the
+    text only marks the block as reviewed.
 
     >>> block = TextBlock()
     >>> block.text = ['あ']
@@ -391,12 +414,19 @@ def resolve(block: TextBlock, pass_index: int) -> Tuple[List[str], dict]:
     >>> block.get_text(), has_conflict(block)
     ('い', False)
     """
-    payload = deepcopy(getattr(block, 'multi_extract', None) or {})
-    old_text = _as_lines(block.text)
-    for candidate_pass, candidate_text in readings(block):
+    payload = deepcopy(getattr(block, payload_attr, None) or {})
+    original_text = getattr(block, text_attr)
+    old_text = _as_lines(original_text)
+    for candidate_pass, candidate_text in readings(block, payload_attr):
         if candidate_pass == pass_index:
-            block.text = list(candidate_text)
+            # ``text`` is a line list; the proofreading column is a string.
+            value = (
+                '\n'.join(candidate_text)
+                if isinstance(original_text, str)
+                else list(candidate_text)
+            )
+            setattr(block, text_attr, value)
             break
-    block.multi_extract = {}
+    setattr(block, payload_attr, {})
     return old_text, payload
 

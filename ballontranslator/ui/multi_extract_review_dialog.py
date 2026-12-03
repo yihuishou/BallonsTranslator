@@ -139,11 +139,13 @@ class _DiffTextLabel(QWidget):
 
 
 class MultiExtractReviewDialog(QDialog):
-    """Pick a reading for each block the extraction passes disagreed on.
+    """Pick a reading for each block whose sources disagreed.
 
     The dialog runs beside the main window so the reviewed block stays
     visible on the canvas: picking an entry reports its page and block to the
-    owner, which scrolls the scene to that block.
+    owner, which scrolls the scene to that block. Multi-proofreading reuses the
+    same widget with ``payload_attr='multi_proofread'`` and
+    ``text_attr='proofread'``.
     """
 
     applied = Signal(int)
@@ -154,9 +156,22 @@ class MultiExtractReviewDialog(QDialog):
         apply_callback: Optional[Callable[[str, TextBlock, int], None]] = None,
         locate_callback: Optional[Callable[[str, TextBlock], None]] = None,
         parent: Optional[QWidget] = None,
+        payload_attr: str = 'multi_extract',
+        text_attr: str = 'text',
+        title: Optional[str] = None,
+        apply_label: Optional[str] = None,
+        weak_label: Optional[str] = None,
+        hint: Optional[str] = None,
     ) -> None:
         super().__init__(parent)
         self.project = project
+        self.payload_attr = payload_attr
+        self.text_attr = text_attr
+        self._weak_label = weak_label or self.tr('Single-pass regions')
+        self._apply_hint = hint or self.tr(
+            'Applying overwrites the source text of this block. '
+            'Red outlines mark the characters that differ between passes.'
+        )
         self._apply_callback = apply_callback
         self._locate_callback = locate_callback
         self._page_cache = {}
@@ -166,7 +181,7 @@ class MultiExtractReviewDialog(QDialog):
         self._reading_labels: List[_DiffTextLabel] = []
         self._button_group = QButtonGroup(self)
 
-        self.setWindowTitle(self.tr('Review Multi-Pass Extraction'))
+        self.setWindowTitle(title or self.tr('Review Multi-Pass Extraction'))
         self.resize(820, 460)
 
         layout = QVBoxLayout(self)
@@ -177,7 +192,7 @@ class MultiExtractReviewDialog(QDialog):
         self.filter_combo = QComboBox(self)
         self.filter_combo.addItem(self.tr('All'), ALL_FILTER)
         self.filter_combo.addItem(self.tr('Text conflicts'), TEXT_FILTER)
-        self.filter_combo.addItem(self.tr('Single-pass regions'), WEAK_FILTER)
+        self.filter_combo.addItem(self._weak_label, WEAK_FILTER)
         self.filter_combo.currentIndexChanged.connect(self._rebuild_list)
         self.summary_label = QLabel(self)
         top.addWidget(self.filter_combo)
@@ -222,7 +237,9 @@ class MultiExtractReviewDialog(QDialog):
         self.status_label.setStyleSheet('color: #d63031;')
         buttons.addWidget(self.status_label)
         buttons.addStretch()
-        self.apply_button = QPushButton(self.tr('Apply to source text'), self)
+        self.apply_button = QPushButton(
+            apply_label or self.tr('Apply to source text'), self
+        )
         self.apply_button.clicked.connect(self.apply_current)
         self.close_button = QPushButton(self.tr('Close'), self)
         self.close_button.clicked.connect(self.accept)
@@ -244,21 +261,24 @@ class MultiExtractReviewDialog(QDialog):
             return not self.is_single_pass(block) and self._text_differs(block)
         return True
 
-    @staticmethod
-    def is_single_pass(block: TextBlock) -> bool:
-        payload = getattr(block, 'multi_extract', None) or {}
+    def is_single_pass(self, block: TextBlock) -> bool:
+        payload = getattr(block, self.payload_attr, None) or {}
         return len(payload.get('support', [])) == 1
 
-    @staticmethod
-    def _text_differs(block: TextBlock) -> bool:
-        texts = {' '.join(lines).strip() for _, lines in readings(block)}
+    def _text_differs(self, block: TextBlock) -> bool:
+        texts = {
+            ' '.join(lines).strip()
+            for _, lines in readings(block, self.payload_attr)
+        }
         return len({text for text in texts if text}) > 1
 
     def _rebuild_list(self) -> None:
         self.list_widget.clear()
         self._entries = [
             (page, block)
-            for page, block in iter_conflicts(self.project.pages)
+            for page, block in iter_conflicts(
+                self.project.pages, self.payload_attr
+            )
             if self._matches(block)
         ]
         for page, block in self._entries:
@@ -278,11 +298,19 @@ class MultiExtractReviewDialog(QDialog):
             0,
         )
         kind = self.tr('single pass') if self.is_single_pass(block) else self.tr('differs')
-        preview = prefixed(block.get_text())
+        value = getattr(block, self.text_attr)
+        preview = prefixed(
+            ' '.join(value) if isinstance(value, (list, tuple)) else str(value)
+        )
         return f'{page} #{number} · {kind}\n{preview}'
 
     def _refresh_summary(self) -> None:
-        pending = sum(1 for _, block in iter_conflicts(self.project.pages))
+        pending = sum(
+            1
+            for _, block in iter_conflicts(
+                self.project.pages, self.payload_attr
+            )
+        )
         self.summary_label.setText(
             self.tr('{shown} shown · {pending} pending').format(
                 shown=len(self._entries), pending=pending
@@ -344,7 +372,9 @@ class MultiExtractReviewDialog(QDialog):
     def _rebuild_readings(self, block: TextBlock) -> None:
         self._clear_readings()
         single = self.is_single_pass(block)
-        options = readings(block)
+        options = readings(block, self.payload_attr)
+        payload = getattr(block, self.payload_attr, None) or {}
+        names = payload.get('names') or []
         texts = [
             ' '.join(line for line in lines if line.strip())
             for _, lines in options
@@ -355,7 +385,11 @@ class MultiExtractReviewDialog(QDialog):
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(6)
-            label = self.tr('Pass {pass}').format(**{'pass': pass_index + 1})
+            label = (
+                names[pass_index]
+                if 0 <= pass_index < len(names)
+                else self.tr('Pass {pass}').format(**{'pass': pass_index + 1})
+            )
             radio = QRadioButton(label, row)
             radio.setChecked(index == 0)
             radio.setEnabled(not single)
@@ -374,18 +408,13 @@ class MultiExtractReviewDialog(QDialog):
         if single:
             self.hint_label.setText(
                 self.tr(
-                    'Only one pass detected this region. Nothing to choose; '
-                    'the text is kept as detected.'
+                    'Only one source supplied this block. Nothing to choose; '
+                    'the text is kept as it is.'
                 )
             )
             self.apply_button.setEnabled(False)
         else:
-            self.hint_label.setText(
-                self.tr(
-                    'Applying overwrites the source text of this block. '
-                    'Red outlines mark the characters that differ between passes.'
-                )
-            )
+            self.hint_label.setText(self._apply_hint)
             self.apply_button.setEnabled(True)
 
     def _on_reading_label_clicked(self) -> None:
@@ -439,7 +468,7 @@ class MultiExtractReviewDialog(QDialog):
         page, block = entry
         if self.is_single_pass(block):
             return
-        options = readings(block)
+        options = readings(block, self.payload_attr)
         row = self.chosen_row()
         if row < 0 or row >= len(options):
             return
@@ -447,8 +476,8 @@ class MultiExtractReviewDialog(QDialog):
         if self._apply_callback is not None:
             self._apply_callback(page, block, pass_index)
         else:
-            resolve(block, pass_index)
-        if not has_conflict(block):
+            resolve(block, pass_index, self.payload_attr, self.text_attr)
+        if not has_conflict(block, self.payload_attr):
             self._resolved.add(id(block))
         self.applied.emit(len(self._resolved))
         self._advance_after_apply()
@@ -458,7 +487,7 @@ class MultiExtractReviewDialog(QDialog):
         remaining = [
             index
             for index, (_, block) in enumerate(self._entries)
-            if has_conflict(block)
+            if has_conflict(block, self.payload_attr)
         ]
         if not remaining:
             self._resolved = set()

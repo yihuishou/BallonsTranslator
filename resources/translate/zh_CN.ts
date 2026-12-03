@@ -3529,6 +3529,22 @@ All existing translation results will be cleared!</source>
             <source>No correction needed on this page.</source>
             <translation>本页未发现需要修改的译文</translation>
         </message>
+        <message>
+            <source>Upload at least one translation file first.</source>
+            <translation>请先上传至少一份译文文件。</translation>
+        </message>
+        <message>
+            <source>No uploaded translation matched this project.</source>
+            <translation>上传的译文与当前项目不匹配。</translation>
+        </message>
+        <message>
+            <source>Multi-proofreading finished: {count} blocks to review.</source>
+            <translation>多重校对完成：{count} 个文本块待复核。</translation>
+        </message>
+        <message>
+            <source>No multi-proofreading differences to review.</source>
+            <translation>没有多重校对的差异需要复核。</translation>
+        </message>
     </context>
     <context>
         <name>ModuleManager</name>
@@ -4882,6 +4898,26 @@ All existing translation results will be cleared!</source>
         <message>
             <source>Applying overwrites the source text of this block.</source>
             <translation type="vanished">应用后会覆盖该文本框的原文。</translation>
+        </message>
+        <message>
+            <source>Review Multi-Proofreading</source>
+            <translation>多重校对复核</translation>
+        </message>
+        <message>
+            <source>Apply to proofreading</source>
+            <translation>应用到校对列</translation>
+        </message>
+        <message>
+            <source>Single translation</source>
+            <translation>单一译文</translation>
+        </message>
+        <message>
+            <source>Only one source supplied this block. Nothing to choose; the text is kept as it is.</source>
+            <translation>该文本块只有一个来源，无需选择，文本保持原样。</translation>
+        </message>
+        <message>
+            <source>Applying overwrites the proofreading of this block. Red outlines mark the characters that differ between translations.</source>
+            <translation>应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。</translation>
         </message>
     </context>
     <context>
@@ -6257,6 +6293,66 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1850" />
             <source>Keep the model loaded after the run</source>
             <translation>运行后保持模型常驻</translation>
+        </message>
+        <message>
+            <source>Multi-Proofreading</source>
+            <translation>多重校对</translation>
+        </message>
+        <message>
+            <source>Each enabled slot supplies one exported translation TXT/MD. All of them are proofread; the first enabled one is the default translation and the others are compared with it. Differences are marked for review and can be resolved into the proofreading column.</source>
+            <translation>每个启用的分支提供一个导出的译文 TXT/MD。全部译文都会被校对；第一个启用的分支为默认翻译，其余分支会与它对比。差异会被标记，复核后可选择写入校对列。</translation>
+        </message>
+        <message>
+            <source>Activate Translations</source>
+            <translation>启用译文</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <source>Translation File</source>
+            <translation>译文文件</translation>
+        </message>
+        <message>
+            <source>Select Translation File</source>
+            <translation>选择译文文件</translation>
+        </message>
+        <message>
+            <source>Translation Files (*.txt *.md)</source>
+            <translation>译文文件 (*.txt *.md)</translation>
+        </message>
+        <message>
+            <source>Default Translation</source>
+            <translation>默认翻译</translation>
+        </message>
+        <message>
+            <source>Translation ①</source>
+            <translation>翻译①</translation>
+        </message>
+        <message>
+            <source>Translation ②</source>
+            <translation>翻译②</translation>
+        </message>
+        <message>
+            <source>%d translations ready (%d pages, %d blocks)</source>
+            <translation>%d 份译文就绪（%d 页，%d 个文本块）</translation>
+        </message>
+        <message>
+            <source>Upload at least one exported translation TXT/MD.</source>
+            <translation>请上传至少一份导出的译文 TXT/MD。</translation>
+        </message>
+        <message>
+            <source>file not found</source>
+            <translation>文件不存在</translation>
+        </message>
+        <message>
+            <source>could not be read</source>
+            <translation>无法读取</translation>
+        </message>
+        <message>
+            <source>Start Multi-Proofreading</source>
+            <translation>开始多重校对</translation>
         </message>
     </context>
     <context>
@@ -7925,6 +8021,10 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <location filename="../../ballontranslator/ui/mainwindowbars.py" line="447" />
             <source>Download Proofreading Model</source>
             <translation>下载校对模型</translation>
+        </message>
+        <message>
+            <source>Review Multi-Proofreading</source>
+            <translation>多重校对复核</translation>
         </message>
     </context>
     <context>

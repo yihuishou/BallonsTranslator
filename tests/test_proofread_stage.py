@@ -1,7 +1,7 @@
-"""Proofreading stage wiring: progress marking and finish-code compatibility.
+"""Multi-proofreading workflow: config compatibility and candidate merging.
 
-The stage runs on stored translations, so these tests stay model-free: they pin
-the state machine and the legacy-project behaviour instead of inference quality.
+The stage itself needs a model, so these tests stay model-free: they pin the
+config contract, slot normalization, and the write-back/comparison rules.
 """
 
 import os
@@ -15,79 +15,182 @@ from ballontranslator.utils.config import (
     ProgramConfig,
     RunStatus,
     json_dump_program_config,
-    pcfg,
 )
-from ballontranslator.utils.proj_imgtrans import ProjImgTrans
+from qtpy.QtWidgets import QApplication
+
+from ballontranslator.ui.multi_extract_review_dialog import MultiExtractReviewDialog
+from ballontranslator.utils.multi_extract import resolve
+from ballontranslator.utils.multi_proofread import (
+    dump_mismatches,
+    load_translation_dump,
+    merge_proofread_variants,
+)
 from ballontranslator.utils.textblock import TextBlock
-from ballontranslator.ui.module_manager import proofread_page_translations
 from ballontranslator.modules import text_correction
 
 
-class FakeProject:
-    def __init__(self, blocks):
-        self.pages = {'p1': blocks}
-        self.marked = []
+DUMP = """### 001.png
+1. 今天天气不错
+2. 我们一起去看电影
 
-    def update_page_progress(self, page_key, code):
-        self.marked.append((page_key, code))
+### 002.png
+1. 他回来了
+"""
 
 
-class ProofreadStageTests(unittest.TestCase):
+class ProofreadStageConfigTests(unittest.TestCase):
 
-    def test_page_without_translations_is_marked_without_a_model(self):
-        project = FakeProject([TextBlock(text=['あ'], translation='')])
-
-        self.assertTrue(proofread_page_translations(project, 'p1'))
-        self.assertEqual(project.marked, [('p1', RunStatus.FIN_PROOFREAD)])
-        self.assertEqual(project.pages['p1'][0].proofread, '')
-
-    def test_page_without_blocks_is_marked_without_a_model(self):
-        project = FakeProject([])
-
-        self.assertTrue(proofread_page_translations(project, 'p1'))
-        self.assertEqual(project.marked, [('p1', RunStatus.FIN_PROOFREAD)])
-
-    def test_finish_code_tracks_the_proofread_stage(self):
+    def test_legacy_switch_does_not_extend_the_pipeline_finish_code(self):
         config = ModuleConfig()
-        config.enable_proofread = False
-        config.update_finish_code()
-        without = config.finish_code
         config.enable_proofread = True
         config.update_finish_code()
 
-        self.assertEqual(config.finish_code, without | RunStatus.FIN_PROOFREAD)
-        self.assertEqual(RunStatus.FIN_ALL, 31)
-        self.assertTrue(config.stage_enabled(4))
-        config.set_stage_enabled(4, False)
-        self.assertFalse(config.enable_proofread)
-        self.assertEqual(config.finish_code, without)
-
-    def test_proofread_can_be_the_only_enabled_stage(self):
-        config = ModuleConfig()
-        for index in range(4):
-            config.set_stage_enabled(index, False)
-        config.set_stage_enabled(4, True)
-
+        self.assertEqual(config.finish_code, RunStatus.FIN_ALL & ~RunStatus.FIN_PROOFREAD)
         self.assertFalse(config.all_stages_disabled())
-        self.assertEqual(config.finish_code, RunStatus.FIN_PROOFREAD)
 
-    def test_legacy_page_needs_proofreading_only_when_enabled(self):
-        project = ProjImgTrans()
-        project._image_info = {'p': {'finish_code': 15}}
-        backup = pcfg.module.enable_proofread
-        self.addCleanup(setattr, pcfg.module, 'enable_proofread', backup)
-        self.addCleanup(pcfg.module.update_finish_code)
+    def test_legacy_switch_alone_does_not_keep_the_pipeline_busy(self):
+        config = ModuleConfig()
+        for index in (0, 1, 2, 3):
+            config.set_stage_enabled(index, False)
+        config.enable_proofread = True
 
-        pcfg.module.enable_proofread = False
-        pcfg.module.update_finish_code()
-        self.assertTrue(project.get_page_progress('p'))
+        self.assertTrue(config.all_stages_disabled())
+        self.assertEqual(config.finish_code, 0)
 
-        pcfg.module.enable_proofread = True
-        pcfg.module.update_finish_code()
-        self.assertFalse(project.get_page_progress('p'))
+    def test_legacy_finished_pages_still_count_as_finished(self):
+        self.assertEqual(RunStatus.FIN_ALL, 31)
+        self.assertEqual(RunStatus.FIN_ALL & 15, 15)
 
-        project.update_page_progress('p', RunStatus.FIN_PROOFREAD)
-        self.assertTrue(project.get_page_progress('p'))
+
+class MultiProofreadSlotTests(unittest.TestCase):
+
+    def test_defaults_are_three_slots_with_one_default_translation(self):
+        slots = ModuleConfig().normalized_multi_proofread_slots()
+
+        self.assertEqual(len(slots), 3)
+        self.assertEqual(
+            [slot['enabled'] for slot in slots], [True, False, False]
+        )
+        self.assertTrue(all(slot['name'] == '' and slot['path'] == '' for slot in slots))
+
+    def test_bad_entries_are_sanitized_without_dropping_good_ones(self):
+        config = ModuleConfig()
+        config.multi_proofread_slots = [
+            {'enabled': True, 'name': 'mine', 'path': 'a.txt'},
+            None,
+            {'enabled': 1, 'name': None, 'path': 3},
+        ]
+
+        slots = config.normalized_multi_proofread_slots()
+
+        self.assertEqual(slots[0], {'enabled': True, 'name': 'mine', 'path': 'a.txt'})
+        self.assertEqual(slots[1], {'enabled': False, 'name': '', 'path': ''})
+        self.assertEqual(slots[2], {'enabled': True, 'name': '', 'path': ''})
+
+    def test_slots_survive_a_config_round_trip(self):
+        config = ProgramConfig()
+        config.module.multi_proofread_slots = [
+            {'enabled': True, 'name': '默认翻译', 'path': 'translations/a.txt'}
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'config.json')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write(json_dump_program_config(config))
+            loaded = ProgramConfig.load(path)
+
+        self.assertEqual(
+            loaded.module.normalized_multi_proofread_slots()[0]['name'],
+            '默认翻译',
+        )
+
+
+class MultiProofreadMergeTests(unittest.TestCase):
+
+    def test_dump_is_parsed_by_page_and_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'translation.txt')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write(DUMP)
+            texts = load_translation_dump(path)
+
+        self.assertEqual(list(texts), ['001.png', '002.png'])
+        self.assertEqual(texts['001.png'], ['今天天气不错', '我们一起去看电影'])
+
+    def test_dump_mismatches_are_reported_per_slot(self):
+        problems = dump_mismatches(
+            {'001.png': [TextBlock(), TextBlock()], '002.png': [TextBlock()]},
+            {'001.png': ['one'], '003.png': ['two']},
+        )
+
+        self.assertTrue(any('missing: 002.png' in item for item in problems))
+        self.assertTrue(any('unexpected: 003.png' in item for item in problems))
+        self.assertTrue(any('block count differs: 001.png' in item for item in problems))
+
+    def test_default_translation_wins_and_differences_are_marked(self):
+        first, second = TextBlock(), TextBlock()
+        variants = [
+            {'name': '默认翻译', 'texts': {'p': ['今天天气不错', '一起去看电影']}},
+            {'name': '翻译①', 'texts': {'p': ['今天天气很好', '一起去看电影']}},
+        ]
+
+        marked = merge_proofread_variants({'p': [first, second]}, variants)
+
+        self.assertEqual(marked, 1)
+        self.assertEqual(first.proofread, '今天天气不错')
+        self.assertEqual(first.multi_proofread['chosen'], 0)
+        self.assertEqual(first.multi_proofread['names'], ['默认翻译', '翻译①'])
+        self.assertEqual(
+            first.multi_proofread['candidates'],
+            [{'pass': 1, 'text': ['今天天气很好']}],
+        )
+        self.assertEqual(second.proofread, '一起去看电影')
+        self.assertEqual(second.multi_proofread, {})
+
+    def test_agreement_and_missing_pages_leave_no_conflict(self):
+        block = TextBlock()
+        variants = [
+            {'name': 'a', 'texts': {'p': ['same']}},
+            {'name': 'b', 'texts': {'other': ['ignored']}},
+        ]
+
+        marked = merge_proofread_variants({'p': [block]}, variants)
+
+        self.assertEqual(marked, 0)
+        self.assertEqual(block.proofread, 'same')
+        self.assertEqual(block.multi_proofread, {})
+
+
+class MultiProofreadReviewTests(unittest.TestCase):
+
+    def test_review_writes_into_the_proofread_column(self):
+        app = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(app)
+        block = TextBlock()
+        block.proofread = '默认翻译'
+        block.multi_proofread = {
+            'chosen': 0,
+            'support': [0, 1],
+            'names': ['默认翻译', '翻译①'],
+            'candidates': [{'pass': 1, 'text': ['翻译①']}],
+        }
+        project = type('Project', (), {'pages': {'p': [block]}})()
+
+        def apply(_page, edited, pass_index):
+            resolve(edited, pass_index, 'multi_proofread', 'proofread')
+
+        dialog = MultiExtractReviewDialog(
+            project,
+            apply_callback=apply,
+            payload_attr='multi_proofread',
+            text_attr='proofread',
+        )
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog._radio_buttons[1].text(), '翻译①')
+        dialog._radio_buttons[1].setChecked(True)
+        dialog.apply_current()
+
+        self.assertEqual(block.proofread, '翻译①')
+        self.assertEqual(block.multi_proofread, {})
 
 
 class ProofreadModelSettingsTests(unittest.TestCase):

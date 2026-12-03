@@ -369,6 +369,7 @@ class TextPanel(Widget):
 class SceneTextManager(QObject):
     new_textblk = Signal(int)
     review_multi_extract_requested = Signal()
+    review_multi_proofread_requested = Signal()
     def __init__(self, 
                  app: QApplication,
                  mainwindow: QWidget,
@@ -608,6 +609,9 @@ class SceneTextManager(QObject):
         textblk_item.review_multi_extract.connect(
             self.on_review_multi_extract_requested
         )
+        textblk_item.review_multi_proofread.connect(
+            self.on_review_multi_proofread_requested
+        )
         textblk_item.move_interaction_finished.connect(
             self.onTextBlkItemMoveFinished
         )
@@ -696,6 +700,10 @@ class SceneTextManager(QObject):
         would leave the scene half-way through a press; let it unwind first.
         """
         QTimer.singleShot(0, self.review_multi_extract_requested.emit)
+
+    def on_review_multi_proofread_requested(self) -> None:
+        """Forward a multi-proofreading badge click after the scene unwinds."""
+        QTimer.singleShot(0, self.review_multi_proofread_requested.emit)
 
     def onLeftbuttonPressed(self, blk_id: int):
         blk_item = self.textblk_item_list[blk_id]

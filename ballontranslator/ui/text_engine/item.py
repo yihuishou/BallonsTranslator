@@ -316,6 +316,7 @@ class TextBlkItem(QGraphicsTextItem):
     visual_geometry_changed = Signal()
     inline_format_changed = Signal()
     review_multi_extract = Signal()
+    review_multi_proofread = Signal()
 
     def __init__(self, blk: TextBlock = None, idx: int = 0, set_format=True, show_rect=False, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1491,7 +1492,10 @@ class TextBlkItem(QGraphicsTextItem):
         self._sync_conflict_badge()
 
     def _on_conflict_badge_activated(self) -> None:
-        self.review_multi_extract.emit()
+        if getattr(self.blk, 'multi_proofread', None):
+            self.review_multi_proofread.emit()
+        else:
+            self.review_multi_extract.emit()
 
     def _sync_conflict_badge(self) -> None:
         badge = self._conflict_badge_item
@@ -1500,7 +1504,10 @@ class TextBlkItem(QGraphicsTextItem):
         visible = (
             not self._ui_guide_suppressed
             and not self.isEditing()
-            and bool(getattr(self.blk, 'multi_extract', None))
+            and bool(
+                getattr(self.blk, 'multi_extract', None)
+                or getattr(self.blk, 'multi_proofread', None)
+            )
         )
         if visible:
             outline = self.geometry_controller.visual_outline_in_item()

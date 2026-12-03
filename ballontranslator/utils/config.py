@@ -37,6 +37,8 @@ class RunStatus:
 
 # A multi-pass extraction run compares at most this many detector/OCR pairs.
 MULTI_EXTRACT_MAX_SLOTS = 3
+# A multi-proofreading run compares at most this many uploaded translations.
+MULTI_PROOFREAD_MAX_SLOTS = 3
 
 
 class TranslateContext:
@@ -100,8 +102,9 @@ class ModuleConfig(Config):
     enable_ocr: bool = True
     enable_translate: bool = True
     enable_inpaint: bool = True
-    # Chinese proofreading stage. Runs on the stored translations of a page, so
-    # it can also be the only enabled stage when re-checking a finished project.
+    # Legacy switch from the old pipeline proofreading stage. Kept so older
+    # config files still load; the automation pipeline no longer runs it, and
+    # checking is done by the multi-proofreading workflow instead.
     enable_proofread: bool = False
     # 是否在 OCR 后进行字体检测（默认不启用）
     ocr_font_detect: bool = False
@@ -136,6 +139,34 @@ class ModuleConfig(Config):
     # Multi-pass text extraction: up to MULTI_EXTRACT_MAX_SLOTS dicts of
     # {'enabled': bool, 'textdetector': name, 'ocr': name}.
     multi_extract_slots: List[Dict] = field(default_factory=list)
+
+    # Multi-proofreading: up to MULTI_PROOFREAD_MAX_SLOTS dicts of
+    # {'enabled': bool, 'name': custom label, 'path': exported translation txt}.
+    # An empty name means "use the localized default for this slot".
+    multi_proofread_slots: List[Dict] = field(default_factory=list)
+
+    def normalized_multi_proofread_slots(self) -> List[dict]:
+        """Always return exactly MULTI_PROOFREAD_MAX_SLOTS usable slots.
+
+        Older configs have no such field; the first slot is then ready to run
+        and the other two stay available but disabled. Bad entries are dropped
+        individually rather than replacing the whole list.
+
+        >>> config = ModuleConfig()
+        >>> slots = config.normalized_multi_proofread_slots()
+        >>> len(slots), slots[0]['enabled'], slots[1]['enabled']
+        (3, True, False)
+        """
+        source = self.multi_proofread_slots or []
+        slots = []
+        for index in range(MULTI_PROOFREAD_MAX_SLOTS):
+            raw = source[index] if index < len(source) and isinstance(source[index], dict) else {}
+            slots.append({
+                'enabled': bool(raw.get('enabled', index == 0)),
+                'name': str(raw.get('name') or ''),
+                'path': str(raw.get('path') or '') if isinstance(raw.get('path', ''), str) else '',
+            })
+        return slots
 
     def normalized_multi_extract_slots(self) -> List[dict]:
         """Always return exactly MULTI_EXTRACT_MAX_SLOTS complete slots.
@@ -236,12 +267,13 @@ class ModuleConfig(Config):
         self.update_finish_code()
         
     def all_stages_disabled(self):
+        # Proofreading is a separate workflow now; its legacy switch must not
+        # keep an otherwise empty pipeline "busy".
         return (
             self.enable_detect
             or self.enable_ocr
             or self.enable_translate
             or self.enable_inpaint
-            or self.enable_proofread
         ) is False
 
     def __post_init__(self) -> None:
@@ -295,11 +327,12 @@ class ModuleConfig(Config):
         self.update_finish_code()
 
     def update_finish_code(self):
+        # FIN_PROOFREAD stays defined for old project files, but the automation
+        # pipeline no longer sets or waits for it.
         self.finish_code = self.enable_detect * RunStatus.FIN_DET + \
             self.enable_ocr * RunStatus.FIN_OCR + \
                 self.enable_translate * RunStatus.FIN_TRANSLATE + \
-                    self.enable_inpaint * RunStatus.FIN_INPAINT + \
-                        self.enable_proofread * RunStatus.FIN_PROOFREAD
+                    self.enable_inpaint * RunStatus.FIN_INPAINT
         
 
 @nested_dataclass
@@ -520,9 +553,9 @@ class ProgramConfig(Config):
     show_source_text: bool = True
     show_trans_text: bool = True
     show_proof_text: bool = True
-    # Chinese proofreading of translated text (ChineseErrorCorrector4-4B). The
-    # stage switch lives in module config (``enable_proofread``); these are the
-    # model settings shared by the stage and the manual page check.
+    # Chinese proofreading of translated text (ChineseErrorCorrector4-4B).
+    # The old pipeline stage is gone; these settings are shared by the
+    # multi-proofreading workflow and the manual page check.
     text_correction_model_path: str = ''
     text_correction_device: str = ''
     text_correction_batch_size: int = 8

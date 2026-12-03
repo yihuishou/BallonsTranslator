@@ -62,7 +62,8 @@ from ballontranslator.utils.config import (
     TranslateContext,
 )
 from ballontranslator.utils.llm_profiles import LLM_OCR_KEY, LLM_TRANSLATOR_KEY
-from ballontranslator.utils.proj_imgtrans import ProjImgTrans
+from ballontranslator.utils.logger import logger as LOGGER
+from ballontranslator.utils.proj_imgtrans import parse_txt_translation, ProjImgTrans
 from ballontranslator.modules import (
     GET_VALID_INPAINTERS,
     GET_VALID_OCR,
@@ -74,8 +75,6 @@ from ballontranslator.modules import (
 RUN_PIPELINE_DIALOG_WIDTH = 510
 RUN_PIPELINE_SETTING_CONTROL_WIDTH = 100
 RUN_PIPELINE_GLOSSARY_DISPLAY_WIDTH = 100
-# Pipeline stage backed by a fixed model instead of a registry module.
-PROOFREAD_STAGE_TYPE = 'proofread'
 
 
 class PipelineModuleButton(QAbstractButton):
@@ -162,69 +161,6 @@ class PipelineModuleButton(QAbstractButton):
         if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange):
             self._refresh_visuals(self.isChecked())
         return super().changeEvent(event)
-
-
-class PipelineStageActivator(QWidget):
-    """A pipeline stage that is a plain on/off switch with no module choice.
-
-    Proofreading runs a fixed model instead of a registry module, so it needs the
-    same toggle button as a module stage but no selector or config button. The
-    stage name sits where a module selector would, so the row lines up with the
-    others instead of ending at the icon.
-    """
-
-    def __init__(
-        self,
-        text: str,
-        modality: str,
-        parent: QWidget = None,
-        active_icon_name: str = '',
-        inactive_icon_name: str = '',
-    ) -> None:
-        super().__init__(parent)
-        self.module_type = PROOFREAD_STAGE_TYPE
-        self.setObjectName('RunPipelineStageActivator')
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        self.button = PipelineModuleButton(
-            text,
-            modality,
-            self,
-            active_icon_name=active_icon_name,
-            inactive_icon_name=inactive_icon_name,
-        )
-        layout.addWidget(self.button)
-        self.label = QLabel(text, self)
-        self.label.setObjectName('RunPipelineStageLabel')
-        self.label.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred,
-        )
-        self.label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(self.label, 1)
-
-        self.button.toggled.connect(self._refresh_active_state)
-        self._refresh_active_state(self.button.isChecked())
-
-    def _refresh_active_state(self, active: bool) -> None:
-        self.label.setProperty('moduleActive', active)
-        self.label.style().unpolish(self.label)
-        self.label.style().polish(self.label)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        # The label carries no text interaction, so its clicks land here: treat
-        # the whole row as the switch, like the module stages do.
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.button.setChecked(not self.button.isChecked())
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def setModule(self, module_name: str) -> None:
-        """No module to select; kept for the shared activator interface."""
-
-    def refreshSelection(self) -> None:
-        """No selection state to refresh."""
 
 
 class PipelineModuleActivator(QWidget):
@@ -407,6 +343,61 @@ class GlossaryPathEdit(QLineEdit):
         )
 
 
+class TranslationFileEdit(QLineEdit):
+    """Read-only translation filename with an embedded TXT/MD picker.
+
+    The full path is kept separately so a selection survives even when the
+    visible text is just the basename.
+    """
+
+    path_changed = Signal(str)
+
+    def __init__(self, parent: QWidget = None, button_size: int = 20) -> None:
+        super().__init__(parent)
+        self._button_size = button_size
+        self._path = ''
+        self.select_button = QPushButton(self)
+        self.select_button.setParent(self)
+        self.select_button.setObjectName('RunPipelineTranslationFileButton')
+        self.select_button.setFixedSize(button_size, button_size)
+        self.select_button.setIcon(QIcon(themed_icon_path('files.svg')))
+        self.select_button.setIconSize(QSize(16, 16))
+        self.select_button.clicked.connect(self._select_file)
+        self.setTextMargins(0, 0, button_size + 2, 0)
+        self._position_select_button()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._position_select_button()
+
+    def _position_select_button(self) -> None:
+        self.select_button.move(
+            self.width() - self._button_size,
+            max(0, (self.height() - self.select_button.height()) // 2),
+        )
+
+    def path(self) -> str:
+        return self._path
+
+    def set_path(self, path: str) -> None:
+        self._path = path or ''
+        blocker = QSignalBlocker(self)
+        self.setText(os.path.basename(self._path))
+        del blocker
+        self.setToolTip(self._path)
+        self.path_changed.emit(self._path)
+
+    def _select_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            self.tr('Select Translation File'),
+            self._path,
+            self.tr('Translation Files (*.txt *.md)'),
+        )
+        if path:
+            self.set_path(path)
+
+
 class RunPipelineDialog(QDialog):
     """Choose and configure the pipeline action to run.
 
@@ -423,12 +414,11 @@ class RunPipelineDialog(QDialog):
         'rendering',
         'extraction',
         'multi_extraction',
-        'proofread',
+        'multi_proofread',
     )
     # Display indexes (see _build_pipeline_page) of the stages text extraction
-    # never runs: inpainting rewrites the image, translation adds target text,
-    # and proofreading checks the translated text.
-    EXTRACTION_HIDDEN_STAGES = (2, 3, 4)
+    # never runs: inpainting rewrites the image and translation adds target text.
+    EXTRACTION_HIDDEN_STAGES = (2, 3)
     translate_source_changed = Signal(str)
     translate_target_changed = Signal(str)
     module_selected = Signal(str, str)
@@ -489,12 +479,14 @@ class RunPipelineDialog(QDialog):
             self.tr('Rendering'),
             self.tr('Text Extraction'),
             self.tr('Multi-Pass Extraction'),
-            self.tr('Proofreading'),
+            self.tr('Multi-Proofreading'),
         ))
         pipeline_mode = str(pcfg.run_pipeline_mode).lower()
         mode_indexes = {
             mode: index for index, mode in enumerate(self.WORKFLOW_MODES)
         }
+        # Older configs used the single-translation proofreading workflow.
+        mode_indexes.setdefault('proofread', mode_indexes['multi_proofread'])
         self.workflow_selector.setCurrentIndex(mode_indexes.get(pipeline_mode, 0))
         # Fit the widest workflow name; a fixed width clipped "Text Extraction".
         self.workflow_selector.setFixedWidth(
@@ -512,7 +504,7 @@ class RunPipelineDialog(QDialog):
         self.content_stack.addWidget(self._build_pipeline_page())
         self.content_stack.addWidget(self._build_rendering_page())
         self.content_stack.addWidget(self._build_multi_extract_page())
-        self.content_stack.addWidget(self._build_proofread_page())
+        self.content_stack.addWidget(self._build_multi_proofread_page())
 
         self.content_dock = QDockWidget(surface)
         self.content_dock.setObjectName('RunPipelineContentDock')
@@ -725,16 +717,6 @@ class RunPipelineDialog(QDialog):
                 '',
                 '',
             ),
-            (
-                4,
-                PROOFREAD_STAGE_TYPE,
-                '',
-                (),
-                self.tr('Proofreading'),
-                LLM_MODALITY_TEXT,
-                '',
-                '',
-            ),
         )
         self.module_buttons = []
         self.module_activators = []
@@ -748,34 +730,24 @@ class RunPipelineDialog(QDialog):
             active_icon,
             inactive_icon,
         ) in enumerate(stage_specs):
-            if module_type == PROOFREAD_STAGE_TYPE:
-                activator = PipelineStageActivator(
-                    name,
-                    modality,
-                    stages,
-                    active_icon_name=active_icon,
-                    inactive_icon_name=inactive_icon,
-                )
-            else:
-                activator = PipelineModuleActivator(
-                    module_type,
-                    module_name,
-                    module_options,
-                    name,
-                    modality,
-                    stages,
-                    active_icon_name=active_icon,
-                    inactive_icon_name=inactive_icon,
-                )
+            activator = PipelineModuleActivator(
+                module_type,
+                module_name,
+                module_options,
+                name,
+                modality,
+                stages,
+                active_icon_name=active_icon,
+                inactive_icon_name=inactive_icon,
+            )
             button = activator.button
             button.setChecked(pcfg.module.stage_enabled(stage_index))
             button.setProperty('stageIndex', stage_index)
             button.setProperty('sectionIndex', display_index)
             button.toggled.connect(self._on_stage_button_toggled)
-            if isinstance(activator, PipelineModuleActivator):
-                activator.module_selected.connect(self.module_selected.emit)
-                activator.llm_profile_selected.connect(self.llm_profile_selected.emit)
-                activator.config_requested.connect(self.module_config_requested.emit)
+            activator.module_selected.connect(self.module_selected.emit)
+            activator.llm_profile_selected.connect(self.llm_profile_selected.emit)
+            activator.config_requested.connect(self.module_config_requested.emit)
             stage_layout.addWidget(
                 activator,
                 display_index // 2,
@@ -1803,28 +1775,76 @@ class RunPipelineDialog(QDialog):
         finished_pages = [bool(self.project.get_page_progress(page)) for page in pages]
         self.page_range_progress.set_finished_pages(finished_pages)
 
-    def _build_proofread_page(self) -> QWidget:
+    def _build_multi_proofread_page(self) -> QWidget:
+        """Upload up to three named translations to proofread and compare."""
         page = QWidget(self)
-        page.setObjectName('RunPipelineProofreadPage')
+        page.setObjectName('RunPipelineMultiProofreadPage')
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 12, 0, 0)
         layout.setSpacing(10)
 
         hint = QLabel(
             self.tr(
-                'Check the translations already stored in this project, '
-                'including text imported from outside. Detection, OCR, '
-                'translation, and inpainting are skipped, so the page images '
-                'stay untouched.'
+                'Each enabled slot supplies one exported translation TXT/MD. '
+                'All of them are proofread; the first enabled one is the '
+                'default translation and the others are compared with it. '
+                'Differences are marked for review and can be resolved into '
+                'the proofreading column.'
             ),
             page,
         )
-        hint.setObjectName('RunPipelineProofreadHint')
+        hint.setObjectName('RunPipelineMultiProofreadHint')
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
+        self._add_section_divider(layout, self.tr('Activate Translations'))
+
+        slots_frame = QFrame(page)
+        slots_frame.setObjectName('RunPipelineMultiProofreadSlots')
+        slot_layout = QGridLayout(slots_frame)
+        slot_layout.setContentsMargins(2, 4, 2, 2)
+        slot_layout.setHorizontalSpacing(12)
+        slot_layout.setVerticalSpacing(8)
+        for column, text in enumerate((
+            self.tr('Enable'),
+            self.tr('Name'),
+            self.tr('Translation File'),
+        )):
+            header = QLabel(text, slots_frame)
+            header.setObjectName('RunPipelineMultiProofreadHeader')
+            slot_layout.addWidget(header, 0, column)
+
+        self.multi_proofread_slot_rows = []
+        for index, slot in enumerate(pcfg.module.normalized_multi_proofread_slots()):
+            enabled = QCheckBox(slots_frame)
+            enabled.setObjectName('RunPipelineMultiProofreadSlotEnabled')
+            enabled.setChecked(slot['enabled'])
+            name = QLineEdit(slots_frame)
+            name.setObjectName('RunPipelineMultiProofreadSlotName')
+            name.setText(slot['name'] or self._default_proofread_name(index))
+            name.setPlaceholderText(self._default_proofread_name(index))
+            file_edit = TranslationFileEdit(slots_frame)
+            file_edit.setObjectName('RunPipelineMultiProofreadSlotFile')
+            file_edit.setReadOnly(True)
+            file_edit.set_path(slot['path'])
+            file_edit.select_button.setToolTip(self.tr('Select Translation File'))
+            for column, widget in enumerate((enabled, name, file_edit)):
+                slot_layout.addWidget(widget, index + 1, column)
+            # Slots configure a run, never the project's active translation.
+            enabled.toggled.connect(self._on_multi_proofread_slot_changed)
+            name.textChanged.connect(self._on_multi_proofread_slot_changed)
+            file_edit.path_changed.connect(self._on_multi_proofread_slot_changed)
+            self.multi_proofread_slot_rows.append({
+                'enabled': enabled,
+                'name': name,
+                'file': file_edit,
+            })
+        slot_layout.setColumnStretch(1, 1)
+        slot_layout.setColumnStretch(2, 2)
+        layout.addWidget(slots_frame)
+
         self.proofread_stats_label = QLabel('', page)
-        self.proofread_stats_label.setObjectName('RunPipelineProofreadStats')
+        self.proofread_stats_label.setObjectName('RunPipelineMultiProofreadStats')
         self.proofread_stats_label.setWordWrap(True)
         layout.addWidget(self.proofread_stats_label)
 
@@ -1855,44 +1875,82 @@ class RunPipelineDialog(QDialog):
         layout.addWidget(setting_row)
 
         layout.addStretch()
+        self._refresh_multi_proofread_stats()
         return page
 
-    def _proofread_targets(self):
-        """Count what the proofreading workflow would check.
+    def _default_proofread_name(self, index: int) -> str:
+        return (
+            self.tr('Default Translation'),
+            self.tr('Translation \u2460'),
+            self.tr('Translation \u2461'),
+        )[index]
 
-        Returns ``(pages, translated pages, translated blocks)``; imported
-        translations live in ``TextBlock.translation``, so the same count
-        covers text produced here and text brought in from outside.
-        """
-        pages = getattr(self.project, 'pages', None) or {}
-        translated_pages = 0
-        translated_blocks = 0
-        for blocks in pages.values():
-            count = sum(
-                1
-                for block in (blocks or [])
-                if (getattr(block, 'translation', '') or '').strip()
-            )
-            if count:
-                translated_pages += 1
-            translated_blocks += count
-        return len(pages), translated_pages, translated_blocks
+    def multi_proofread_slot_configs(self) -> List[dict]:
+        """Current slot table, in display order."""
+        return [
+            {
+                'enabled': row['enabled'].isChecked(),
+                'name': row['name'].text().strip(),
+                'path': row['file'].path(),
+            }
+            for row in self.multi_proofread_slot_rows
+        ]
 
-    def _refresh_proofread_stats(self) -> None:
-        _, translated_pages, translated_blocks = self._proofread_targets()
-        if translated_blocks:
+    def enabled_multi_proofread_slots(self) -> List[dict]:
+        """Slots the next run will proofread, first enabled one is the default."""
+        slots = []
+        for index, slot in enumerate(self.multi_proofread_slot_configs()):
+            if slot['enabled'] and slot['path']:
+                slot['name'] = slot['name'] or self._default_proofread_name(index)
+                slots.append(slot)
+        return slots
+
+    def _on_multi_proofread_slot_changed(self, *_args) -> None:
+        pcfg.module.multi_proofread_slots = self.multi_proofread_slot_configs()
+        self._refresh_multi_proofread_stats()
+        self._fit_to_current_workflow()
+
+    def _multi_proofread_targets(self) -> List[dict]:
+        """Parse each enabled translation dump once for the dialog's summary."""
+        targets = []
+        for slot in self.enabled_multi_proofread_slots():
+            item = {'name': slot['name'], 'pages': 0, 'blocks': 0, 'error': ''}
+            try:
+                if not os.path.isfile(slot['path']):
+                    item['error'] = self.tr('file not found')
+                else:
+                    pages = parse_txt_translation(slot['path'])
+                    item['pages'] = len(pages)
+                    item['blocks'] = sum(len(page.get('blk_list', [])) for page in pages)
+            except (OSError, UnicodeError, ValueError) as error:
+                LOGGER.warning('Cannot read translation file %s: %s', slot['path'], error)
+                item['error'] = self.tr('could not be read')
+            targets.append(item)
+        return targets
+
+    def _refresh_multi_proofread_stats(self) -> None:
+        # Pages are built before the dialog's buttons exist.
+        if not hasattr(self, 'proofread_stats_label') or not hasattr(self, 'run_button'):
+            return
+        targets = self._multi_proofread_targets()
+        ready = [item for item in targets if not item['error']]
+        if ready:
             self.proofread_stats_label.setText(
-                self.tr('%d pages to proofread (%d translated blocks)')
-                % (translated_pages, translated_blocks)
+                self.tr('%d translations ready (%d pages, %d blocks)')
+                % (
+                    len(ready),
+                    max(item['pages'] for item in ready),
+                    max(item['blocks'] for item in ready),
+                )
             )
             self.run_button.setEnabled(True)
         else:
-            self.proofread_stats_label.setText(
-                self.tr(
-                    'This project has no translated text yet. Import or '
-                    'translate it first.'
+            message = self.tr('Upload at least one exported translation TXT/MD.')
+            if targets:
+                message += ' ' + ', '.join(
+                    f"{item['name']}: {item['error']}" for item in targets
                 )
-            )
+            self.proofread_stats_label.setText(message)
             self.run_button.setEnabled(False)
 
     def _on_proofread_keep_loaded_changed(self, checked: bool) -> None:
@@ -1935,7 +1993,7 @@ class RunPipelineDialog(QDialog):
         rendering = index == 1
         extract_only = index == 2
         multi_extract = index == 3
-        proofread = index == 4
+        multi_proofread = index == 4
         if persist:
             pcfg.run_pipeline_mode = self.WORKFLOW_MODES[index]
         stack_index = {1: 1, 3: 2, 4: 3}.get(index, 0)
@@ -1943,17 +2001,17 @@ class RunPipelineDialog(QDialog):
         self._apply_stage_visibility(extract_only)
         self.run_button.setVisible(not rendering)
         self.continue_button.setVisible(
-            not rendering and not multi_extract and not proofread
+            not rendering and not multi_extract and not multi_proofread
         )
         self.render_button.setVisible(rendering)
         self.render_button.setDefault(rendering)
-        self.continue_button.setDefault(not rendering and not proofread)
-        self.run_button.setDefault(proofread)
+        self.continue_button.setDefault(not rendering and not multi_proofread)
+        self.run_button.setDefault(multi_proofread)
         self.run_button.setText(
-            self.tr('Start Proofreading') if proofread else self.tr('Run')
+            self.tr('Start Multi-Proofreading') if multi_proofread else self.tr('Run')
         )
-        if proofread:
-            self._refresh_proofread_stats()
+        if multi_proofread:
+            self._refresh_multi_proofread_stats()
         else:
             self.run_button.setEnabled(True)
         self._fit_to_current_workflow()
@@ -1992,11 +2050,11 @@ class RunPipelineDialog(QDialog):
         """
         return self.workflow_selector.currentIndex() == 3
 
-    def is_proofread_mode(self) -> bool:
-        """True when the proofreading-only workflow is selected.
+    def is_multi_proofread_mode(self) -> bool:
+        """True when the multi-proofreading workflow is selected.
 
         >>> RunPipelineDialog.WORKFLOW_MODES[4]
-        'proofread'
+        'multi_proofread'
         """
         return self.workflow_selector.currentIndex() == 4
 
