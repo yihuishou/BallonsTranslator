@@ -1,7 +1,7 @@
 """Multi-proofreading workflow: config compatibility and candidate merging.
 
-The stage itself needs a model, so these tests stay model-free: they pin the
-config contract, slot normalization, and the write-back/comparison rules.
+The workflow is model-free: it pins the config contract, slot normalization,
+and the write-back/comparison rules for uploaded translations.
 """
 
 import os
@@ -26,7 +26,6 @@ from ballontranslator.utils.multi_proofread import (
     merge_proofread_variants,
 )
 from ballontranslator.utils.textblock import TextBlock
-from ballontranslator.modules import text_correction
 
 
 DUMP = """### 001.png
@@ -102,6 +101,19 @@ class MultiProofreadSlotTests(unittest.TestCase):
             loaded.module.normalized_multi_proofread_slots()[0]['name'],
             '默认翻译',
         )
+
+    def test_legacy_model_settings_are_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'config.json')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write(
+                    '{"text_correction_model_path": "old/model",'
+                    '"text_correction_keep_loaded": true}'
+                )
+            loaded = ProgramConfig.load(path)
+
+        self.assertFalse(hasattr(loaded, 'text_correction_model_path'))
+        self.assertFalse(hasattr(loaded, 'text_correction_keep_loaded'))
 
 
 class MultiProofreadMergeTests(unittest.TestCase):
@@ -191,57 +203,6 @@ class MultiProofreadReviewTests(unittest.TestCase):
 
         self.assertEqual(block.proofread, '翻译①')
         self.assertEqual(block.multi_proofread, {})
-
-
-class ProofreadModelSettingsTests(unittest.TestCase):
-    """The prompt and generation settings configured in the settings panel."""
-
-    def test_empty_prompt_falls_back_to_the_shipped_instruction(self):
-        corrector = text_correction.ChineseTextCorrector(prompt='   ')
-
-        self.assertEqual(corrector.prompt, text_correction.default_prompt())
-        self.assertEqual(
-            corrector._build_prompt('我跟我朋友去。'),
-            text_correction.default_prompt() + '\n我跟我朋友去。',
-        )
-
-    def test_custom_prompt_is_used_verbatim(self):
-        corrector = text_correction.ChineseTextCorrector(
-            prompt='只输出纠正后的句子。', max_new_tokens=512
-        )
-
-        self.assertEqual(
-            corrector._build_prompt('我跟我朋友去。'), '只输出纠正后的句子。\n我跟我朋友去。'
-        )
-        self.assertEqual(corrector.max_new_tokens, 512)
-
-    def test_corrector_is_rebuilt_only_when_settings_change(self):
-        self.addCleanup(text_correction.release_corrector)
-        first = text_correction.get_corrector(model_dir='m', prompt='a')
-        same = text_correction.get_corrector(model_dir='m', prompt='a')
-        changed = text_correction.get_corrector(model_dir='m', prompt='b')
-        retuned = text_correction.get_corrector(model_dir='m', prompt='b', max_new_tokens=256)
-
-        self.assertIs(first, same)
-        self.assertIsNot(first, changed)
-        self.assertEqual(changed.prompt, 'b')
-        self.assertIsNot(changed, retuned)
-        self.assertEqual(retuned.max_new_tokens, 256)
-
-    def test_settings_survive_a_config_round_trip(self):
-        config = ProgramConfig()
-        config.text_correction_prompt = '只输出纠正后的句子。'
-        config.text_correction_max_new_tokens = 512
-        config.text_correction_batch_size = 3
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, 'config.json')
-            with open(path, 'w', encoding='utf8') as f:
-                f.write(json_dump_program_config(config))
-            loaded = ProgramConfig.load(path)
-
-        self.assertEqual(loaded.text_correction_prompt, '只输出纠正后的句子。')
-        self.assertEqual(loaded.text_correction_max_new_tokens, 512)
-        self.assertEqual(loaded.text_correction_batch_size, 3)
 
 
 if __name__ == '__main__':

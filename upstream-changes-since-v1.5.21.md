@@ -26,14 +26,11 @@
   - `TextBlock.multi_extract` 保存未解决的分歧；单遍结果该字段为空。
 - Run 对话框新增 `multi_extraction` 工作流模式（`WORKFLOW_MODES`），带独立的槽位配置页与独立的页码范围，切换工作流不会串页。
 
-## 二、中文校对（proofreading）阶段
+## 二、中文校对（proofreading）阶段（已移除）
 
-- `ballontranslator/ui/proofread_thread.py`（新增）：后台校对线程，只产出文本，`proofread_done` 信号回到 UI 线程后再更新块，工作线程不触碰项目列表。
-- `ballontranslator/modules/text_correction.py`（新增 417 行）：校对模型封装，支持模型目录、设备、batch、常驻内存（`text_correction_keep_loaded`）。
-- 配置新增 `enable_proofread`（默认关）、`RunStatus.FIN_PROOFREAD = 16`、`FIN_ALL = 31`。
-- `TextBlock.proofread` 只保存真正发生的修正，检查器没改动时为空，项目文件不会被空值污染。
-- 校对作用于页面上**已存的译文**，因此可以在成品项目上单独重跑，也可作为流水线中的独立阶段（Run 对话框里命名为单独的“校对”阶段），导入的译文同样可走此流程。
-- 移除了硬编码的校对模型路径（`affa94a6`）。
+- 该阶段及其 `ChineseErrorCorrector4-4B` 模型封装、自动流水线开关、手动校对动作、模型设置与下载入口均已移除。
+- 旧配置中的 `enable_proofread`、`RunStatus.FIN_PROOFREAD` 仅为兼容旧项目/配置保留，不再参与流程。
+- `TextBlock.proofread` 现由“多重校对”写入：上传最多三份导出的译文，第一份作为默认翻译，差异标记后交由人工复核，不运行任何模型。
 
 ## 三、Label TXT 导出与分组
 

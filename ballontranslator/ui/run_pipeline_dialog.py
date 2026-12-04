@@ -1786,10 +1786,9 @@ class RunPipelineDialog(QDialog):
         hint = QLabel(
             self.tr(
                 'Each enabled slot supplies one exported translation TXT/MD. '
-                'All of them are proofread; the first enabled one is the '
-                'default translation and the others are compared with it. '
-                'Differences are marked for review and can be resolved into '
-                'the proofreading column.'
+                'The first enabled one is the default translation and the '
+                'others are compared with it. Differences are marked for '
+                'review and can be resolved into the proofreading column.'
             ),
             page,
         )

@@ -1,10 +1,10 @@
-"""Compare proofread results from several uploaded translations.
+"""Compare several uploaded translations without running a model.
 
-A multi-proofreading run sends up to three exported translation dumps through
-the checker. Like multi-pass extraction, the first slot is the reference: its
-result goes into ``TextBlock.proofread`` and every block whose slots disagree
-keeps a payload for review. Only the proofreading column is written; source
-text, translations and page images are never touched.
+A multi-proofreading run reads up to three exported translation dumps. Like
+multi-pass extraction, the first slot is the reference: its text goes into
+``TextBlock.proofread`` and every block whose slots disagree keeps a payload
+for review. Only the proofreading column is written; source text, translations
+and page images are never touched.
 """
 
 from typing import Dict, List, Sequence

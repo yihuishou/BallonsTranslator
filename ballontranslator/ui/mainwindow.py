@@ -208,7 +208,6 @@ class MainWindow(mainwindow_cls):
         # reviewed block stays visible while the list is walked.
         self._multi_extract_review_dialog: Optional[MultiExtractReviewDialog] = None
         self._multi_proofread_review_dialog: Optional[MultiExtractReviewDialog] = None
-        self.multi_proofread_thread = None
 
         self.setupThread()
         self.setupUi()
@@ -261,8 +260,6 @@ class MainWindow(mainwindow_cls):
         self.export_doc_thread.fin_io.connect(self.on_fin_export_doc)
         self.import_doc_thread = ImportDocThread(self)
         self.import_doc_thread.fin_io.connect(self.on_fin_import_doc)
-        self.proofread_thread = None
-        self.proofread_model_thread = None
         self.update_thread = UpdateCheckThread()
         self.update_thread.progress_changed.connect(self.on_update_progress_changed)
         self.update_thread.update_finished.connect(self.on_update_finished)
@@ -1138,10 +1135,6 @@ class MainWindow(mainwindow_cls):
         self.titleBar.ps_bridge_trigger.connect(self.on_open_photoshop_bridge)
         self.titleBar.path_reorder_trigger.connect(self.on_path_reorder)
         self.titleBar.export_lptxt_trigger.connect(self.on_export_lptxt)
-        self.titleBar.proofread_page_trigger.connect(self.on_proofread_current_page)
-        self.titleBar.download_proofread_trigger.connect(
-            self.on_download_proofread_model
-        )
         self.canvas.path_reorder_mode_changed.connect(
             self.titleBar.path_reorder_action.setChecked
         )
@@ -2417,12 +2410,12 @@ class MainWindow(mainwindow_cls):
             dialog.deleteLater()
 
     def _start_multi_proofread_run(self, slots: List[dict]) -> None:
-        """Proofread every uploaded translation, then compare their results.
+        """Compare uploaded translations without running any model.
 
-        The dumps are parsed on the UI thread because they are small text
-        files; inference runs in ``MultiProofreadThread``. A slot whose page
-        names or block counts do not match the project is skipped for those
-        pages instead of overwriting unrelated text.
+        The dumps are small text files, so parsing and comparison happen on
+        the UI thread. A slot whose page names or block counts do not match the
+        project is skipped for those pages instead of overwriting unrelated
+        text.
         """
         if not slots:
             create_info_dialog(
@@ -2449,19 +2442,10 @@ class MainWindow(mainwindow_cls):
                 'Multi-proofreading skipped unmatched text: %s',
                 ' | '.join(notices),
             )
-        from .proofread_thread import MultiProofreadThread
-
-        thread = MultiProofreadThread(variants, self)
-        thread.proofread_done.connect(self._on_multi_proofread_done)
-        self.multi_proofread_thread = thread
-        thread.start()
+        self._on_multi_proofread_done(variants)
 
     def _on_multi_proofread_done(self, results: List[dict]) -> None:
         """Write the default reading and offer the differences for review."""
-        thread = self.multi_proofread_thread
-        self.multi_proofread_thread = None
-        if thread is not None:
-            thread.deleteLater()
         marked = merge_proofread_variants(self.imgtrans_proj.pages, results)
         self.canvas.clear_undostack(update_saved_step=True)
         if self.imgtrans_proj.current_img in self.imgtrans_proj.pages:
@@ -2879,73 +2863,6 @@ class MainWindow(mainwindow_cls):
     def show_proof_text(self, show: bool):
         pcfg.show_proof_text = show
         self.textPanel.textEditList.setProofreadVisible(show)
-
-    def on_download_proofread_model(self):
-        from .proofread_thread import ProofreadModelThread
-
-        thread = self.proofread_model_thread
-        if thread is not None and thread.isRunning():
-            return
-        thread = ProofreadModelThread(pcfg.text_correction_model_path, self)
-        thread.done_ok.connect(self.on_proofread_model_ready)
-        self.proofread_model_thread = thread
-        thread.start()
-
-    def on_proofread_model_ready(self, path: str):
-        if not path:
-            create_error_dialog(
-                RuntimeError('ChineseErrorCorrector4-4B is missing.'),
-                self.tr('Failed to download the proofreading model.'),
-            )
-            return
-        pcfg.text_correction_model_path = path
-        create_info_dialog(self.tr('Proofreading model is ready: ') + path)
-
-    def on_proofread_current_page(self):
-        """Store the checker's verdict for this page in the proofread column."""
-        from .proofread_thread import ProofreadThread
-
-        thread = self.proofread_thread
-        if thread is not None and thread.isRunning():
-            return
-        page = self.imgtrans_proj.current_block_list()
-        if not page:
-            create_info_dialog(self.tr('No text block on this page.'))
-            return
-        if self.canvas.text_change_unsaved():
-            self.st_manager.updateTextBlkList()
-        texts = [blk.translation or '' for blk in page]
-        if not any(text.strip() for text in texts):
-            create_info_dialog(self.tr('Translate this page before proofreading.'))
-            return
-        thread = ProofreadThread(texts, self)
-        thread.proofread_done.connect(self.on_proofread_page_finished)
-        self.proofread_thread = thread
-        thread.start()
-
-    def on_proofread_page_finished(self, corrected):
-        page = self.imgtrans_proj.current_block_list()
-        changed = 0
-        for index, block in enumerate(page):
-            value = corrected[index] if index < len(corrected) else ''
-            value = (value or '').strip()
-            if value and value != (block.translation or '').strip():
-                block.proofread = value
-                changed += 1
-            else:
-                # Identical results are not stored, so an empty column always
-                # means "the checker found nothing to change".
-                block.proofread = ''
-        self.st_manager.apply_proofread(page)
-        if changed and not pcfg.show_proof_text:
-            self.st_manager.formatpanel.proofBtn.setCheckState(True)
-            self.show_proof_text(True)
-        if changed:
-            create_info_dialog(
-                self.tr('Proofreading finished, differing blocks: ') + str(changed)
-            )
-        else:
-            create_info_dialog(self.tr('No correction needed on this page.'))
 
     def on_export_doc(self):
         if self.canvas.text_change_unsaved():

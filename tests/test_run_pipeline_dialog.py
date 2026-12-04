@@ -1284,18 +1284,23 @@ class RunPipelineDialogTests(unittest.TestCase):
             [action.text() for action in title_bar.sponsorToolBtn.menu().actions()],
             ['Patreon', 'Afdian'],
         )
+        tool_actions = {
+            action.text()
+            for action in title_bar.toolsToolBtn.menu().actions()
+            if not action.isSeparator()
+        }
         self.assertTrue(
-            {
-                action.text()
-                for action in title_bar.toolsToolBtn.menu().actions()
-                if not action.isSeparator()
-            }.issuperset({
+            tool_actions.issuperset({
                 '区域合并工具',
                 'Photoshop Bridge',
                 'Path Reorder',
                 'Font Exclusion',
             })
         )
+        self.assertFalse('Proofread Current Page' in tool_actions)
+        self.assertFalse('Download Proofreading Model' in tool_actions)
+        self.assertFalse(hasattr(title_bar, 'proofread_page_trigger'))
+        self.assertFalse(hasattr(title_bar, 'download_proofread_trigger'))
         self.assertTrue(hasattr(title_bar, 'font_exclusion_trigger'))
         with patch(
             'ballontranslator.ui.mainwindowbars.QDesktopServices.openUrl'

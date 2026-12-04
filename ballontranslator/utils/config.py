@@ -553,21 +553,6 @@ class ProgramConfig(Config):
     show_source_text: bool = True
     show_trans_text: bool = True
     show_proof_text: bool = True
-    # Chinese proofreading of translated text (ChineseErrorCorrector4-4B).
-    # The old pipeline stage is gone; the keep-loaded switch now only controls
-    # the multi-proofreading workflow, while a manual page check always
-    # releases the model.
-    text_correction_model_path: str = ''
-    text_correction_device: str = ''
-    text_correction_batch_size: int = 8
-    # Empty means "use the instruction the model was trained with"; the sentence
-    # is always appended on its own line, so a custom prompt only replaces the
-    # instruction part.
-    text_correction_prompt: str = ''
-    text_correction_max_new_tokens: int = 1024
-    # Loading costs ~10 s and 7.5 GB of VRAM, so a whole-project run keeps the
-    # model resident; one-off page checks release it when they finish.
-    text_correction_keep_loaded: bool = True
     ocr_sublist: List = field(default_factory=lambda: list())
     restore_ocr_empty: bool = False
     pre_mt_sublist: List = field(default_factory=lambda: list())

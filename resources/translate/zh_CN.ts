@@ -1187,34 +1187,9 @@ Delete：删除选中的锚点。Escape：取消当前拖动。</translation>
             <translation type="vanished">允许的最大拼写错误字符数。数值越大匹配范围越广，但搜索速度越慢。</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="843" />
-            <source>Proofreading</source>
-            <translation>中文校对</translation>
-        </message>
-        <message>
             <location filename="../../ballontranslator/ui/configpanel.py" line="994" />
             <source>Prompt</source>
             <translation>提示词</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="996" />
-            <source>Instruction given to the checker; the sentence to proofread is appended on its own line.</source>
-            <translation>给校对模型的指令；待校对的句子会自动接在下一行。</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="981" />
-            <source>Restore Default Prompt</source>
-            <translation>恢复默认提示词</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1028" />
-            <source>Model Folder</source>
-            <translation>模型目录</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1030" />
-            <source>An existing ChineseErrorCorrector4-4B folder. Leave empty to reuse a local copy, or download it from the Tools menu.</source>
-            <translation>已下载的 ChineseErrorCorrector4-4B 目录。留空则复用本地已有副本，也可从「工具」菜单下载。</translation>
         </message>
         <message>
             <location filename="../../ballontranslator/ui/configpanel.py" line="1015" />
@@ -1227,11 +1202,6 @@ Delete：删除选中的锚点。Escape：取消当前拖动。</translation>
             <translation>浏览...</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1893" />
-            <source>Select the proofreading model folder</source>
-            <translation>选择校对模型目录</translation>
-        </message>
-        <message>
             <location filename="../../ballontranslator/ui/configpanel.py" line="1038" />
             <source>Device</source>
             <translation>运行设备</translation>
@@ -1242,39 +1212,14 @@ Delete：删除选中的锚点。Escape：取消当前拖动。</translation>
             <translation>自动</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1039" />
-            <source>Auto uses the GPU when this build has one.</source>
-            <translation>自动：本构建有可用 GPU 时使用 GPU。</translation>
-        </message>
-        <message>
             <location filename="../../ballontranslator/ui/configpanel.py" line="1054" />
             <source>Batch Size</source>
             <translation>批量大小</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1057" />
-            <source>Sentences encoded at once. Larger batches are faster but need more VRAM.</source>
-            <translation>一次编码的句子数。批量越大越快，但占用显存更多。</translation>
-        </message>
-        <message>
             <location filename="../../ballontranslator/ui/configpanel.py" line="1081" />
             <source>Max New Tokens</source>
             <translation>最大生成长度</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1084" />
-            <source>Upper bound of the answer length, including the reasoning block.</source>
-            <translation>输出长度上限，包含思考块。</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1102" />
-            <source>Keep the model loaded</source>
-            <translation>常驻显存</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/configpanel.py" line="1104" />
-            <source>Holds about 7.5 GB of VRAM between pages. Disable to free it after every page, at the cost of reloading the model.</source>
-            <translation>页面之间保持约 7.5 GB 显存占用。关闭后每页用完即释放，代价是重新加载模型。</translation>
         </message>
     </context>
     <context>
@@ -2566,11 +2511,6 @@ Drag anchors and handles; double-click the curve to add an anchor.</source>
             <source>trying to stop...</source>
             <translation>正在尝试停止...</translation>
         </message>
-        <message>
-            <location filename="../../ballontranslator/ui/custom_widget/message.py" line="209" />
-            <source>Proofreading: </source>
-            <translation>校对：</translation>
-        </message>
     </context>
     <context>
         <name>ImgtransThread</name>
@@ -3498,36 +3438,6 @@ All existing translation results will be cleared!</source>
             <location filename="../../ballontranslator/ui/mainwindow.py" line="3151" />
             <source>Failed to import source text from </source>
             <translation>从目标文件导入原文失败 </translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2830" />
-            <source>Failed to download the proofreading model.</source>
-            <translation>下载校对模型失败</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2834" />
-            <source>Proofreading model is ready: </source>
-            <translation>校对模型已就绪：</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2845" />
-            <source>No text block on this page.</source>
-            <translation>当前页面没有文本块</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2851" />
-            <source>Translate this page before proofreading.</source>
-            <translation>请先翻译本页再进行校对</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2877" />
-            <source>Proofreading finished, differing blocks: </source>
-            <translation>校对完成，与译文不一致的文本块：</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindow.py" line="2880" />
-            <source>No correction needed on this page.</source>
-            <translation>本页未发现需要修改的译文</translation>
         </message>
         <message>
             <source>Upload at least one translation file first.</source>
@@ -6264,25 +6174,9 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <translation>每个启用的分支都会用自己的检测与识别模型各跑一遍。区域取并集、几何以第 1 路为准；识别不一致的文本会被标记，可在「编辑 → 多重文本提取复核」中处理。</translation>
         </message>
         <message>
-            <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="492" />
-            <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="733" />
-            <source>Proofreading</source>
-            <translation>校对</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1953" />
-            <source>Start Proofreading</source>
-            <translation>开始校对</translation>
-        </message>
-        <message>
             <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1815" />
             <source>Check the translations already stored in this project, including text imported from outside. Detection, OCR, translation, and inpainting are skipped, so the page images stay untouched.</source>
             <translation>只检查项目中已有的译文，包括从外部导入的译文。不重新识别文字、不重新翻译、也不修改图片。</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1885" />
-            <source>%d pages to proofread (%d translated blocks)</source>
-            <translation>待校对 %d 页（%d 个已翻译文本块）</translation>
         </message>
         <message>
             <location filename="../../ballontranslator/ui/run_pipeline_dialog.py" line="1892" />
@@ -6294,8 +6188,8 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <translation>多重校对</translation>
         </message>
         <message>
-            <source>Each enabled slot supplies one exported translation TXT/MD. All of them are proofread; the first enabled one is the default translation and the others are compared with it. Differences are marked for review and can be resolved into the proofreading column.</source>
-            <translation>每个启用的分支提供一个导出的译文 TXT/MD。全部译文都会被校对；第一个启用的分支为默认翻译，其余分支会与它对比。差异会被标记，复核后可选择写入校对列。</translation>
+            <source>Each enabled slot supplies one exported translation TXT/MD. The first enabled one is the default translation and the others are compared with it. Differences are marked for review and can be resolved into the proofreading column.</source>
+            <translation>每个启用的槽位提供一份导出的译文 TXT/MD。第 1 份为默认翻译，其余译文会与它对比。差异会被标记以供复核，并可应用到校对列。</translation>
         </message>
         <message>
             <source>Activate Translations</source>
@@ -8002,20 +7896,6 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <location filename="../../ballontranslator/ui/mainwindowbars.py" line="332" />
             <source>Review Multi-Pass Extraction</source>
             <translation>多重文本提取复核</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindowbars.py" line="445" />
-            <source>Proofread Current Page</source>
-            <translation>校对当前页</translation>
-        </message>
-        <message>
-            <source>Proofread Translations Automatically</source>
-            <translation type="vanished">自动校对译文</translation>
-        </message>
-        <message>
-            <location filename="../../ballontranslator/ui/mainwindowbars.py" line="447" />
-            <source>Download Proofreading Model</source>
-            <translation>下载校对模型</translation>
         </message>
         <message>
             <source>Review Multi-Proofreading</source>
