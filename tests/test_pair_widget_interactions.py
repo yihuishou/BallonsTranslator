@@ -205,6 +205,47 @@ class PairWidgetInteractionTest(unittest.TestCase):
         self.assertFalse(pair.e_proofread.isHidden())
         self.assertEqual(pair.e_proofread.toPlainText(), '复核后的译文')
 
+    def test_proofread_variant_slots_follow_textarea_fold(self) -> None:
+        from qtpy.QtWidgets import QTextEdit
+
+        payload = {
+            'candidates': [
+                {'pass': 1, 'text': ['第一行译文']},
+                {'pass': 2, 'text': ['第二行译文']},
+            ],
+        }
+        for pair in self.pairs:
+            pair.set_proofread_text('默认译文', payload)
+        slots = [pair.e_proof_variants._slots[1] for pair in self.pairs]
+
+        self.edit_list.setFoldTextarea(True)
+        for slot in slots:
+            self.assertEqual(
+                slot.lineWrapMode(), QTextEdit.LineWrapMode.NoWrap
+            )
+            # 短文本也应与原文/译文框一致：折叠时最小高度 35px
+            self.assertEqual(slot.min_height, 35)
+            self.assertEqual(slot.height(), 35)
+        self.edit_list.setFoldTextarea(False)
+        for slot in slots:
+            self.assertEqual(
+                slot.lineWrapMode(), QTextEdit.LineWrapMode.WidgetWidth
+            )
+            # 展开时最小高度 45px，即使文字没有超过一行也变化
+            self.assertEqual(slot.min_height, 45)
+            self.assertEqual(slot.height(), 45)
+
+    def test_proofread_variant_slots_honor_initial_fold(self) -> None:
+        from qtpy.QtWidgets import QTextEdit
+
+        folded = TransPairWidget(99, True)
+        self.addCleanup(folded.deleteLater)
+        self.assertEqual(
+            folded.e_proof_variants._slots[1].lineWrapMode(),
+            QTextEdit.LineWrapMode.NoWrap,
+        )
+        self.assertEqual(folded.e_proof_variants._slots[1].min_height, 35)
+
     def test_proofread_variant_slots_use_theme_stylesheet(self) -> None:
         import os
         from ballontranslator.utils import shared

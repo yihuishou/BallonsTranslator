@@ -655,17 +655,39 @@ class TransTextEdit(SourceTextEdit):
 
 
 class ProofVariantEdit(QTextEdit):
-    """Read-only bordered slot used for one alternative proofreading text."""
+    """Read-only bordered slot used for one alternative proofreading text.
 
-    def __init__(self, parent, slot: int, *args, **kwargs) -> None:
+    Mirrors ``ProofTextEdit``'s fold behaviour exactly: folded slots stay on
+    one line with a 35px minimum height, unfolded ones wrap with a 45px
+    minimum height and grow to fit their text. Even short text therefore
+    changes size with the fold state, just like the source/translation boxes.
+    """
+
+    def __init__(self, parent, slot: int, fold: bool = False, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
         self.setObjectName(f'ProofVariantSlot{slot}')
         self.setReadOnly(True)
         self.setAcceptRichText(False)
-        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(36)
+        self.document().documentLayout().documentSizeChanged.connect(
+            self.adjustSize
+        )
+        self.min_height = 45
+        self.setFold(fold)
+
+    def setFold(self, fold: bool) -> None:
+        self.min_height = 35 if fold else 45
+        self.setLineWrapMode(
+            QTextEdit.LineWrapMode.NoWrap
+            if fold
+            else QTextEdit.LineWrapMode.WidgetWidth
+        )
+        self.adjustSize()
+
+    def adjustSize(self) -> None:
+        height = self.document().documentLayout().documentSize().toSize().height()
+        self.setFixedHeight(max(height, self.min_height))
 
 
 class ProofVariantView(QWidget):
@@ -679,7 +701,7 @@ class ProofVariantView(QWidget):
 
     SLOT_COLORS = {1: 'rgb(30, 147, 229)', 2: 'rgb(233, 84, 160)'}
 
-    def __init__(self, parent, *args, **kwargs) -> None:
+    def __init__(self, parent, fold: bool = False, *args, **kwargs) -> None:
         super().__init__(parent, *args, **kwargs)
         self.setObjectName('ProofVariantView')
         self._rows: List[tuple] = []
@@ -688,11 +710,15 @@ class ProofVariantView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         for slot in (1, 2):
-            edit = ProofVariantEdit(self, slot)
+            edit = ProofVariantEdit(self, slot, fold)
             edit.setVisible(False)
             layout.addWidget(edit)
             self._slots[slot] = edit
         self.setVisible(False)
+
+    def setFold(self, fold: bool) -> None:
+        for edit in self._slots.values():
+            edit.setFold(fold)
 
     def set_variants(self, payload: Optional[dict]) -> None:
         rows = []
@@ -878,7 +904,7 @@ class TransPairWidget(Widget):
         self.e_source = SourceTextEdit(idx, self, fold)
         self.e_trans = TransTextEdit(idx, self, fold)
         self.e_proofread = ProofTextEdit(idx, self, fold)
-        self.e_proof_variants = ProofVariantView(self)
+        self.e_proof_variants = ProofVariantView(self, fold)
         self.proofread_visible = True
         self.idx_label = RowIndexLabel(idx, self)
         self.idx_label.setText(str(idx + 1).zfill(2))   # showed index start from 1!
@@ -1307,6 +1333,7 @@ class TextEditListScrollArea(QScrollArea):
             pw.e_trans.setFold(fold)
             pw.e_source.setFold(fold)
             pw.e_proofread.setFold(fold)
+            pw.e_proof_variants.setFold(fold)
 
     def setSourceVisible(self, show: bool):
         self.source_visible = show
