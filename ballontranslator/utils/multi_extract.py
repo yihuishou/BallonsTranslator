@@ -436,6 +436,10 @@ def resolve(
                 else list(candidate_text)
             )
             setattr(block, text_attr, value)
+            if text_attr == 'translation':
+                # A plain reviewed reading must not be hidden by a stale HTML
+                # cache when the scene is rebuilt.
+                block.rich_text = ''
             break
     setattr(block, payload_attr, {})
     return old_text, payload

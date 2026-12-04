@@ -217,6 +217,159 @@ class TextModeApplyTest(unittest.TestCase):
         self.assertEqual(block.get_text(), 'そういえは')
 
 
+class FakeCanvasItem:
+    """Canvas text item: the copy updateTextBlkList() reads the translation from."""
+
+    def __init__(self, text):
+        self.text = text
+        self.badge_refreshed = 0
+        self.text_set_calls = []
+
+    def setPlainTextAndKeepUndoStack(self, text):
+        self.text = text
+        self.text_set_calls.append(text)
+
+    def toPlainText(self):
+        return self.text
+
+    def refresh_conflict_badge(self):
+        self.badge_refreshed += 1
+
+
+class FakeTransEdit:
+    def __init__(self, text=''):
+        self.text = text
+
+    def setPlainTextAndKeepUndoStack(self, text):
+        self.text = text
+
+    def toPlainText(self):
+        return self.text
+
+
+class TranslationApplySyncTest(unittest.TestCase):
+    """Applying a reviewed reading must reach the canvas, not just the panel.
+
+    updateTextBlkList() reads the translation from the canvas item, so leaving
+    the rendered copy stale lets the old text overwrite the applied reading on
+    the next panel sync. The review dialog has focus, so the editor box alone
+    cannot propagate the change to the item.
+    """
+
+    def _host(self, block, item):
+        pair = SimpleNamespace(
+            e_trans=FakeTransEdit(block.translation),
+            e_source=FakeSourceEdit('原文'),
+        )
+        host = SimpleNamespace(
+            imgtrans_proj=SimpleNamespace(
+                current_img='a.jpg', pages={'a.jpg': [block]}
+            ),
+            st_manager=SimpleNamespace(
+                textblk_item_list=[item], pairwidget_list=[pair]
+            ),
+            canvas=SimpleNamespace(update=lambda: None),
+        )
+        host._refresh_resolved_block = (
+            lambda page, blk, **kw: MainWindow._refresh_resolved_block(
+                host, page, blk,
+                kw.get('text_attr', 'text'),
+                kw.get('payload_attr', 'multi_extract'),
+            )
+        )
+        return host, pair
+
+    def _block_with_conflict(self):
+        from ballontranslator.utils.multi_proofread import (
+            PAYLOAD_ATTR, merge_proofread_variants,
+        )
+
+        block = TextBlock()
+        merge_proofread_variants({'a.jpg': [block]}, [
+            {'name': '默认翻译', 'texts': {'a.jpg': ['默认译文']}},
+            {'name': '翻译②', 'texts': {'a.jpg': ['翻译②的译文']}},
+        ])
+        return block, PAYLOAD_ATTR
+
+    def test_applied_reading_reaches_the_canvas_item(self):
+        block, payload_attr = self._block_with_conflict()
+        item = FakeCanvasItem(block.translation)
+        host, pair = self._host(block, item)
+
+        MainWindow._refresh_resolved_block(
+            host, 'a.jpg', block, 'translation', payload_attr
+        )
+
+        # The reading was written to the data model by resolve() before refresh.
+        self.assertEqual(item.text, block.translation)
+        self.assertEqual(pair.e_trans.toPlainText(), block.translation)
+        self.assertEqual(item.badge_refreshed, 1)
+
+    def test_panel_sync_keeps_the_applied_translation(self):
+        block, payload_attr = self._block_with_conflict()
+        item = FakeCanvasItem('默认译文')
+        host, _pair = self._host(block, item)
+
+        from ballontranslator.utils.multi_extract import resolve
+        resolve(block, 1, payload_attr, 'translation')
+        self.assertEqual(block.translation, '翻译②的译文')
+        MainWindow._refresh_resolved_block(
+            host, 'a.jpg', block, 'translation', payload_attr
+        )
+
+        # SceneTextManager.updateTextBlkList() reads the translation back from
+        # the canvas item; the refreshed item must carry the chosen reading.
+        block.translation = item.toPlainText()
+        self.assertEqual(block.translation, '翻译②的译文')
+
+    def test_refresh_clears_rich_text_cache(self):
+        from ballontranslator.utils.multi_extract import resolve
+
+        block, payload_attr = self._block_with_conflict()
+        block.rich_text = '<p style="color:red">默认译文</p>'
+        item = FakeCanvasItem(block.translation)
+        host, _pair = self._host(block, item)
+
+        resolve(block, 1, payload_attr, 'translation')
+        MainWindow._refresh_resolved_block(
+            host, 'a.jpg', block, 'translation', payload_attr
+        )
+
+        self.assertEqual(block.rich_text, '')
+
+    def test_undo_restores_rich_text_and_previous_reading(self):
+        from qtpy.QtGui import QUndoStack
+        from ballontranslator.ui.text_engine.editing.commands import (
+            MultiExtractResolveCommand,
+        )
+
+        block, payload_attr = self._block_with_conflict()
+        block.rich_text = '<p style="color:red">默认译文</p>'
+        item = FakeCanvasItem(block.translation)
+        host, _pair = self._host(block, item)
+        stack = QUndoStack()
+
+        def refresh(blk):
+            MainWindow._refresh_resolved_block(
+                host, 'a.jpg', blk, 'translation', payload_attr
+            )
+
+        stack.push(MultiExtractResolveCommand(
+            block, 1, refresh, payload_attr, 'translation'
+        ))
+        self.assertEqual(block.translation, '翻译②的译文')
+        self.assertEqual(block.rich_text, '')
+
+        stack.undo()
+        self.assertEqual(block.translation, '默认译文')
+        self.assertEqual(block.rich_text, '<p style="color:red">默认译文</p>')
+        self.assertEqual(item.text, '默认译文')
+
+        stack.redo()
+        self.assertEqual(block.translation, '翻译②的译文')
+        self.assertEqual(block.rich_text, '')
+
+
 class FakeViewport:
     """Just enough of a view to report where its middle lands."""
 

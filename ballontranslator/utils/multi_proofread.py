@@ -100,11 +100,15 @@ def merge_proofread_variants(
                     readings.append((slot_index, lines))
             if not readings:
                 block.translation = ''
+                block.rich_text = ''
                 block.multi_proofread = {}
                 continue
 
             chosen_index, chosen_lines = readings[0]
             block.translation = '\n'.join(chosen_lines)
+            # The uploaded reading is plain text; a stale HTML cache would
+            # render the old translation when the scene is rebuilt.
+            block.rich_text = ''
             if len({tuple(lines) for _, lines in readings}) < 2:
                 block.multi_proofread = {}
                 continue

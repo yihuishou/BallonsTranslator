@@ -997,22 +997,30 @@ class MultiExtractResolveCommand(QUndoCommand):
         self.payload_attr = payload_attr
         self.text_attr = text_attr
         old_text = getattr(block, text_attr)
-        # ``proofread`` is a string; only the source ``text`` is a line list.
+        # ``translation``/``proofread`` are strings; only source ``text`` is a
+        # line list.
         self.old_text = list(old_text) if isinstance(old_text, list) else old_text
         self.old_payload = dict(getattr(block, payload_attr, None) or {})
+        # resolve() clears the rich-text cache when writing a plain translation
+        # so a stale HTML cannot resurface the previous reading. Preserve it so
+        # undo restores the block to its exact pre-apply state.
+        self.old_rich_text = getattr(block, 'rich_text', '')
         resolve(block, pass_index, payload_attr, text_attr)
         new_text = getattr(block, text_attr)
         self.new_text = list(new_text) if isinstance(new_text, list) else new_text
         self.new_payload = {}
+        self.new_rich_text = getattr(block, 'rich_text', '')
         self.op_counter = 0
 
-    def _apply(self, text, payload) -> None:
+    def _apply(self, text, payload, rich_text) -> None:
         setattr(
             self.block,
             self.text_attr,
             list(text) if isinstance(text, list) else text,
         )
         setattr(self.block, self.payload_attr, dict(payload))
+        if hasattr(self.block, 'rich_text'):
+            self.block.rich_text = rich_text
         if self.refresh is not None:
             self.refresh(self.block)
 
@@ -1024,7 +1032,7 @@ class MultiExtractResolveCommand(QUndoCommand):
             if self.refresh is not None:
                 self.refresh(self.block)
             return
-        self._apply(self.new_text, self.new_payload)
+        self._apply(self.new_text, self.new_payload, self.new_rich_text)
 
     def undo(self) -> None:
-        self._apply(self.old_text, self.old_payload)
+        self._apply(self.old_text, self.old_payload, self.old_rich_text)

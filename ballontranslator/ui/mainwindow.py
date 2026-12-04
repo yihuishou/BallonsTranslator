@@ -3104,9 +3104,11 @@ class MainWindow(mainwindow_cls):
     ) -> None:
         """Mirror a reviewed reading into the scene item and the editor panel.
 
-        updateTextBlkList() reads the source and proofread text back from the
-        pair widgets, so the edited field has to carry the chosen reading; the
-        item only loses its badge.
+        updateTextBlkList() reads the source text back from the pair widgets
+        but the translation back from the canvas item, so both representations
+        of the chosen reading must be refreshed together. Otherwise the stale
+        rendered text is written back over the applied translation on the next
+        panel sync.
         """
         if self.imgtrans_proj.current_img != page:
             return
@@ -3119,7 +3121,14 @@ class MainWindow(mainwindow_cls):
         if index is None:
             return
         if index < len(self.st_manager.textblk_item_list):
-            self.st_manager.textblk_item_list[index].refresh_conflict_badge()
+            item = self.st_manager.textblk_item_list[index]
+            item.refresh_conflict_badge()
+            if text_attr == 'translation':
+                # The canvas item owns the authoritative translation that
+                # updateTextBlkList() reads back; the editor box alone is not
+                # enough (it has no focus while the review dialog is open and
+                # does not propagate its change to the item).
+                item.setPlainTextAndKeepUndoStack(blk.translation)
         if index < len(self.st_manager.pairwidget_list):
             pair = self.st_manager.pairwidget_list[index]
             if text_attr == 'text':
