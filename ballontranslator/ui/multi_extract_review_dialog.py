@@ -268,7 +268,7 @@ class MultiExtractReviewDialog(QDialog):
     def _text_differs(self, block: TextBlock) -> bool:
         texts = {
             ' '.join(lines).strip()
-            for _, lines in readings(block, self.payload_attr)
+            for _, lines in readings(block, self.payload_attr, self.text_attr)
         }
         return len({text for text in texts if text}) > 1
 
@@ -372,7 +372,7 @@ class MultiExtractReviewDialog(QDialog):
     def _rebuild_readings(self, block: TextBlock) -> None:
         self._clear_readings()
         single = self.is_single_pass(block)
-        options = readings(block, self.payload_attr)
+        options = readings(block, self.payload_attr, self.text_attr)
         payload = getattr(block, self.payload_attr, None) or {}
         names = payload.get('names') or []
         texts = [
@@ -468,7 +468,7 @@ class MultiExtractReviewDialog(QDialog):
         page, block = entry
         if self.is_single_pass(block):
             return
-        options = readings(block, self.payload_attr)
+        options = readings(block, self.payload_attr, self.text_attr)
         row = self.chosen_row()
         if row < 0 or row >= len(options):
             return

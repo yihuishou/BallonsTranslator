@@ -210,6 +210,20 @@ class ResolveTest(unittest.TestCase):
             [(0, ['そういえば']), (1, ['そういえは'])],
         )
 
+    def test_readings_use_named_text_field_for_the_chosen_pass(self):
+        blk = self._block()
+        blk.proofread = '默认翻译'
+        blk.multi_proofread = {
+            'chosen': 0,
+            'support': [0, 1],
+            'candidates': [{'pass': 1, 'text': ['翻译①']}],
+        }
+
+        self.assertEqual(
+            readings(blk, 'multi_proofread', 'proofread'),
+            [(0, ['默认翻译']), (1, ['翻译①'])],
+        )
+
     def test_choosing_another_pass_replaces_the_source_text(self):
         blk = self._block()
 

@@ -323,17 +323,27 @@ def conflict_count(pages, payload_attr: str = 'multi_extract') -> int:
 def readings(
     block: TextBlock,
     payload_attr: str = 'multi_extract',
+    text_attr: str = 'text',
 ) -> List[Tuple[int, List[str]]]:
     """Readings a reviewer can choose from: the chosen pass first.
+
+    ``text_attr`` names the field that holds the chosen reading. Multi-pass
+    extraction keeps it in ``text``, while multi-proofreading keeps the default
+    translation in ``proofread``; reading the wrong field makes the first option
+    show the original text instead of the uploaded default translation.
 
     >>> block = TextBlock()
     >>> block.text = ['あ']
     >>> block.multi_extract = {'chosen': 0, 'candidates': [{'pass': 1, 'text': ['い']}]}
     >>> readings(block)
     [(0, ['あ']), (1, ['い'])]
+    >>> block.proofread = 'え'
+    >>> block.multi_proofread = {'chosen': 0, 'candidates': [{'pass': 1, 'text': ['お']}]}
+    >>> readings(block, 'multi_proofread', 'proofread')
+    [(0, ['え']), (1, ['お'])]
     """
     payload = getattr(block, payload_attr, None) or {}
-    options = [(payload.get('chosen', 0), _as_lines(block.text))]
+    options = [(payload.get('chosen', 0), _as_lines(getattr(block, text_attr)))]
     for candidate in payload.get('candidates', []):
         options.append((candidate['pass'], _as_lines(candidate['text'])))
     return options
@@ -417,7 +427,7 @@ def resolve(
     payload = deepcopy(getattr(block, payload_attr, None) or {})
     original_text = getattr(block, text_attr)
     old_text = _as_lines(original_text)
-    for candidate_pass, candidate_text in readings(block, payload_attr):
+    for candidate_pass, candidate_text in readings(block, payload_attr, text_attr):
         if candidate_pass == pass_index:
             # ``text`` is a line list; the proofreading column is a string.
             value = (

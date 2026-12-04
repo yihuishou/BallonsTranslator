@@ -451,6 +451,36 @@ class MultiProofreadTranslationTest(unittest.TestCase):
                 QCoreApplication.translate('MainWindow', source), translation
             )
 
+    def test_chosen_reading_is_default_translation_not_original_text(self):
+        from ballontranslator.utils.textblock import TextBlock
+
+        block = TextBlock()
+        block.text = ['原文内容']
+        block.proofread = '默认翻译'
+        block.multi_proofread = {
+            'chosen': 0,
+            'support': [0, 1],
+            'names': ['默认翻译', '翻译①'],
+            'candidates': [{'pass': 1, 'text': ['翻译①内容']}],
+        }
+        project = type('Project', (), {'pages': {'p': [block]}})()
+
+        dialog = MultiExtractReviewDialog(
+            project,
+            payload_attr='multi_proofread',
+            text_attr='proofread',
+        )
+        self.addCleanup(dialog.deleteLater)
+
+        self.assertEqual(dialog._radio_buttons[0].text(), '默认翻译')
+        self.assertEqual(
+            dialog._reading_labels[0].plain_text(), '默认翻译'
+        )
+        self.assertEqual(dialog._radio_buttons[1].text(), '翻译①')
+        self.assertEqual(
+            dialog._reading_labels[1].plain_text(), '翻译①内容'
+        )
+
 
 if __name__ == '__main__':
     unittest.main()
