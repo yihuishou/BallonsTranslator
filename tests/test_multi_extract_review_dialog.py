@@ -1,6 +1,6 @@
 import unittest
 
-from qtpy.QtCore import QEvent, Qt
+from qtpy.QtCore import QCoreApplication, QEvent, Qt, QTranslator
 from qtpy.QtGui import QKeyEvent
 from qtpy.QtTest import QTest
 from qtpy.QtWidgets import QApplication
@@ -421,6 +421,35 @@ class ResolveCommandTest(unittest.TestCase):
         self.assertEqual(block.get_text(), 'あ1')
         self.assertEqual(refreshed, ['あ1'])
         self.assertEqual(stack.count(), 1)
+
+
+class MultiProofreadTranslationTest(unittest.TestCase):
+    """The review dialog receives its labels from MainWindow.tr()."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = get_app()
+
+    def test_main_window_passes_translated_review_labels(self):
+        translator = QTranslator(self.app)
+        self.assertTrue(translator.load('zh_CN', 'resources/translate'))
+        self.assertTrue(self.app.installTranslator(translator))
+        self.addCleanup(self.app.removeTranslator, translator)
+        self.addCleanup(translator.deleteLater)
+
+        expected = {
+            'Review Multi-Proofreading': '多重校对复核',
+            'Apply to proofreading': '应用到校对列',
+            'Single translation': '单一译文',
+            (
+                'Applying overwrites the proofreading of this block. '
+                'Red outlines mark the characters that differ between translations.'
+            ): '应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。',
+        }
+        for source, translation in expected.items():
+            self.assertEqual(
+                QCoreApplication.translate('MainWindow', source), translation
+            )
 
 
 if __name__ == '__main__':

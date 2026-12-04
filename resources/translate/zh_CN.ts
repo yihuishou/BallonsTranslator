@@ -3455,6 +3455,26 @@ All existing translation results will be cleared!</source>
             <source>No multi-proofreading differences to review.</source>
             <translation>没有多重校对的差异需要复核。</translation>
         </message>
+        <message>
+            <location filename="../../ballontranslator/ui/mainwindow.py" line="3171" />
+            <source>Review Multi-Proofreading</source>
+            <translation>多重校对复核</translation>
+        </message>
+        <message>
+            <location filename="../../ballontranslator/ui/mainwindow.py" line="3172" />
+            <source>Apply to proofreading</source>
+            <translation>应用到校对列</translation>
+        </message>
+        <message>
+            <location filename="../../ballontranslator/ui/mainwindow.py" line="3173" />
+            <source>Single translation</source>
+            <translation>单一译文</translation>
+        </message>
+        <message>
+            <location filename="../../ballontranslator/ui/mainwindow.py" line="3174" />
+            <source>Applying overwrites the proofreading of this block. Red outlines mark the characters that differ between translations.</source>
+            <translation>应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。</translation>
+        </message>
     </context>
     <context>
         <name>ModuleManager</name>
