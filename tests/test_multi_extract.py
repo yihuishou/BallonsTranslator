@@ -212,7 +212,7 @@ class ResolveTest(unittest.TestCase):
 
     def test_readings_use_named_text_field_for_the_chosen_pass(self):
         blk = self._block()
-        blk.proofread = '默认翻译'
+        blk.translation = '默认翻译'
         blk.multi_proofread = {
             'chosen': 0,
             'support': [0, 1],
@@ -220,7 +220,7 @@ class ResolveTest(unittest.TestCase):
         }
 
         self.assertEqual(
-            readings(blk, 'multi_proofread', 'proofread'),
+            readings(blk, 'multi_proofread', 'translation'),
             [(0, ['默认翻译']), (1, ['翻译①'])],
         )
 

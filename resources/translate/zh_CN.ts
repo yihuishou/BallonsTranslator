@@ -3462,8 +3462,8 @@ All existing translation results will be cleared!</source>
         </message>
         <message>
             <location filename="../../ballontranslator/ui/mainwindow.py" line="3172" />
-            <source>Apply to proofreading</source>
-            <translation>应用到校对列</translation>
+            <source>Apply to translation</source>
+            <translation>应用到译文</translation>
         </message>
         <message>
             <location filename="../../ballontranslator/ui/mainwindow.py" line="3173" />
@@ -3472,8 +3472,8 @@ All existing translation results will be cleared!</source>
         </message>
         <message>
             <location filename="../../ballontranslator/ui/mainwindow.py" line="3174" />
-            <source>Applying overwrites the proofreading of this block. Red outlines mark the characters that differ between translations.</source>
-            <translation>应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。</translation>
+            <source>Applying overwrites the translation of this block. Red outlines mark the characters that differ between translations.</source>
+            <translation>应用后会覆盖该文本块的译文。红色描边标出各译文之间不同的字符。</translation>
         </message>
     </context>
     <context>
@@ -4834,8 +4834,8 @@ All existing translation results will be cleared!</source>
             <translation>多重校对复核</translation>
         </message>
         <message>
-            <source>Apply to proofreading</source>
-            <translation>应用到校对列</translation>
+            <source>Apply to translation</source>
+            <translation>应用到译文</translation>
         </message>
         <message>
             <source>Single translation</source>
@@ -4846,8 +4846,8 @@ All existing translation results will be cleared!</source>
             <translation>该文本块只有一个来源，无需选择，文本保持原样。</translation>
         </message>
         <message>
-            <source>Applying overwrites the proofreading of this block. Red outlines mark the characters that differ between translations.</source>
-            <translation>应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。</translation>
+            <source>Applying overwrites the translation of this block. Red outlines mark the characters that differ between translations.</source>
+            <translation>应用后会覆盖该文本块的译文。红色描边标出各译文之间不同的字符。</translation>
         </message>
     </context>
     <context>
@@ -6208,8 +6208,8 @@ Then restart Photoshop. Explorer will now open the source file and destination l
             <translation>多重校对</translation>
         </message>
         <message>
-            <source>Each enabled slot supplies one exported translation TXT/MD. The first enabled one is the default translation and the others are compared with it. Differences are marked for review and can be resolved into the proofreading column.</source>
-            <translation>每个启用的槽位提供一份导出的译文 TXT/MD。第 1 份为默认翻译，其余译文会与它对比。差异会被标记以供复核，并可应用到校对列。</translation>
+            <source>Each enabled slot supplies one exported translation TXT/MD. The first enabled one is the default translation and the others are compared with it. Differences are marked for review and can be resolved into the translation.</source>
+            <translation>每个启用的槽位提供一份导出的译文 TXT/MD。第 1 份为默认翻译，其余译文会与它对比。差异会被标记以供复核，并可应用到译文。</translation>
         </message>
         <message>
             <source>Activate Translations</source>

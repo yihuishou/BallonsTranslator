@@ -148,14 +148,14 @@ class MultiProofreadMergeTests(unittest.TestCase):
         marked = merge_proofread_variants({'p': [first, second]}, variants)
 
         self.assertEqual(marked, 1)
-        self.assertEqual(first.proofread, '今天天气不错')
+        self.assertEqual(first.translation, '今天天气不错')
         self.assertEqual(first.multi_proofread['chosen'], 0)
         self.assertEqual(first.multi_proofread['names'], ['默认翻译', '翻译①'])
         self.assertEqual(
             first.multi_proofread['candidates'],
             [{'pass': 1, 'text': ['今天天气很好']}],
         )
-        self.assertEqual(second.proofread, '一起去看电影')
+        self.assertEqual(second.translation, '一起去看电影')
         self.assertEqual(second.multi_proofread, {})
 
     def test_agreement_and_missing_pages_leave_no_conflict(self):
@@ -168,17 +168,17 @@ class MultiProofreadMergeTests(unittest.TestCase):
         marked = merge_proofread_variants({'p': [block]}, variants)
 
         self.assertEqual(marked, 0)
-        self.assertEqual(block.proofread, 'same')
+        self.assertEqual(block.translation, 'same')
         self.assertEqual(block.multi_proofread, {})
 
 
 class MultiProofreadReviewTests(unittest.TestCase):
 
-    def test_review_writes_into_the_proofread_column(self):
+    def test_review_writes_into_the_translation(self):
         app = QApplication.instance() or QApplication([])
         self.assertIsNotNone(app)
         block = TextBlock()
-        block.proofread = '默认翻译'
+        block.translation = '默认翻译'
         block.multi_proofread = {
             'chosen': 0,
             'support': [0, 1],
@@ -188,20 +188,20 @@ class MultiProofreadReviewTests(unittest.TestCase):
         project = type('Project', (), {'pages': {'p': [block]}})()
 
         def apply(_page, edited, pass_index):
-            resolve(edited, pass_index, 'multi_proofread', 'proofread')
+            resolve(edited, pass_index, 'multi_proofread', 'translation')
 
         dialog = MultiExtractReviewDialog(
             project,
             apply_callback=apply,
             payload_attr='multi_proofread',
-            text_attr='proofread',
+            text_attr='translation',
         )
         self.addCleanup(dialog.deleteLater)
         self.assertEqual(dialog._radio_buttons[1].text(), '翻译①')
         dialog._radio_buttons[1].setChecked(True)
         dialog.apply_current()
 
-        self.assertEqual(block.proofread, '翻译①')
+        self.assertEqual(block.translation, '翻译①')
         self.assertEqual(block.multi_proofread, {})
 
 

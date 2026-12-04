@@ -2450,8 +2450,9 @@ class MainWindow(mainwindow_cls):
         self.canvas.clear_undostack(update_saved_step=True)
         if self.imgtrans_proj.current_img in self.imgtrans_proj.pages:
             self.st_manager.updateSceneTextitems()
-        # updateTextBlkList() reads the editor back into the blocks, so sync the
-        # proofread boxes only after the scene has been rebuilt.
+        # Rebuilding the scene fills the translation boxes from the chosen
+        # reading; sync the candidate slots only after that, since
+        # updateTextBlkList() reads the editors back into the blocks.
         page = self.imgtrans_proj.current_block_list()
         if page:
             self.st_manager.apply_proofread(page)
@@ -3123,6 +3124,8 @@ class MainWindow(mainwindow_cls):
             pair = self.st_manager.pairwidget_list[index]
             if text_attr == 'text':
                 pair.e_source.setPlainTextAndKeepUndoStack(blk.get_text())
+            elif text_attr == 'translation':
+                pair.e_trans.setPlainTextAndKeepUndoStack(blk.translation)
             else:
                 pair.set_proofread_text(
                     getattr(blk, text_attr), getattr(blk, payload_attr, None)
@@ -3171,10 +3174,10 @@ class MainWindow(mainwindow_cls):
             payload_attr=MULTI_PROOFREAD_PAYLOAD_ATTR,
             text_attr=MULTI_PROOFREAD_TEXT_ATTR,
             title=self.tr('Review Multi-Proofreading'),
-            apply_label=self.tr('Apply to proofreading'),
+            apply_label=self.tr('Apply to translation'),
             weak_label=self.tr('Single translation'),
             hint=self.tr(
-                'Applying overwrites the proofreading of this block. '
+                'Applying overwrites the translation of this block. '
                 'Red outlines mark the characters that differ between translations.'
             ),
         )

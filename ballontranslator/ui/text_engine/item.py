@@ -196,8 +196,9 @@ class _ConflictBadgeItem(QGraphicsItem):
 
     Drawn as a fixed-size dot tucked into the block's bottom-right corner, fully
     inside the block outline so it stays legible at any zoom and reads as part
-    of the block it marks. A left click is the review entry point: it asks the
-    owner to open the review dialog.
+    of the block it marks. Multi-pass extraction conflicts keep the red dot;
+    multi-proofreading conflicts use yellow. A left click is the review entry
+    point: it asks the owner to open the review dialog.
 
     >>> _ConflictBadgeItem.DIAMETER
     15.6
@@ -206,7 +207,12 @@ class _ConflictBadgeItem(QGraphicsItem):
     DIAMETER = 15.6
     # Gap between the dot and the block's right/bottom edges.
     INSET = 2.0
+    # Multi-pass extraction keeps the original red dot; multi-proofreading
+    # uses yellow so the two review flows are visually distinct.
     FILL_COLOR = QColor(214, 48, 49)
+    PROOFREAD_FILL_COLOR = QColor(245, 190, 40)
+    TEXT_COLOR = QColor(255, 255, 255)
+    PROOFREAD_TEXT_COLOR = QColor(62, 45, 0)
 
     def __init__(
         self,
@@ -219,6 +225,8 @@ class _ConflictBadgeItem(QGraphicsItem):
         self._font.setPixelSize(12)
         self._activate = activate
         self._hovered = False
+        self._fill_color = self.FILL_COLOR
+        self._text_color = self.TEXT_COLOR
         # Take the press here: passing it to the block would start a drag and
         # never reach the badge's own release.
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
@@ -257,17 +265,31 @@ class _ConflictBadgeItem(QGraphicsItem):
                 QPainter.CompositionMode.CompositionMode_SourceOver
             )
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(self.FILL_COLOR)
+            painter.setBrush(self._fill_color)
             painter.drawEllipse(bounds)
             if self._hovered:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(255, 255, 255), 1.4))
+                painter.setPen(QPen(self._text_color, 1.4))
                 painter.drawEllipse(bounds.adjusted(1.0, 1.0, -1.0, -1.0))
-            painter.setPen(Qt.GlobalColor.white)
+            painter.setPen(self._text_color)
             painter.setFont(self._font)
             painter.drawText(bounds, Qt.AlignmentFlag.AlignCenter, '!')
         finally:
             painter.restore()
+
+    def set_conflict_kind(self, proofread: bool) -> None:
+        """Use yellow for multi-proofreading, red for multi-pass extraction."""
+        fill = (
+            self.PROOFREAD_FILL_COLOR if proofread else self.FILL_COLOR
+        )
+        text = (
+            self.PROOFREAD_TEXT_COLOR if proofread else self.TEXT_COLOR
+        )
+        if self._fill_color == fill and self._text_color == text:
+            return
+        self._fill_color = fill
+        self._text_color = text
+        self.update()
 
     def activate(self) -> None:
         """Ask the owner to open the review dialog."""
@@ -1510,6 +1532,9 @@ class TextBlkItem(QGraphicsTextItem):
             )
         )
         if visible:
+            badge.set_conflict_kind(
+                bool(getattr(self.blk, 'multi_proofread', None))
+            )
             outline = self.geometry_controller.visual_outline_in_item()
             visible = not outline.isEmpty()
             if visible:

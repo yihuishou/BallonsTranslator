@@ -78,6 +78,26 @@ class ConflictBadgeTest(unittest.TestCase):
             Qt.MouseButton.LeftButton,
         )
 
+    def test_badge_color_distinguishes_proofreading_from_extraction(self):
+        item = make_item(CONFLICT)
+        badge = item._conflict_badge_item
+
+        self.assertEqual(badge._fill_color, _ConflictBadgeItem.FILL_COLOR)
+
+        item.blk.multi_proofread = dict(CONFLICT)
+        item.refresh_conflict_badge()
+        self.assertEqual(
+            badge._fill_color, _ConflictBadgeItem.PROOFREAD_FILL_COLOR
+        )
+        self.assertEqual(
+            badge._text_color, _ConflictBadgeItem.PROOFREAD_TEXT_COLOR
+        )
+
+        item.blk.multi_proofread = {}
+        item.refresh_conflict_badge()
+        self.assertEqual(badge._fill_color, _ConflictBadgeItem.FILL_COLOR)
+        self.assertEqual(badge._text_color, _ConflictBadgeItem.TEXT_COLOR)
+
     def test_badge_sits_inside_the_bottom_right_corner(self):
         item = make_item(CONFLICT)
         badge = item._conflict_badge_item

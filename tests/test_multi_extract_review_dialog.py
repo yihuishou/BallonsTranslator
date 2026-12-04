@@ -439,12 +439,12 @@ class MultiProofreadTranslationTest(unittest.TestCase):
 
         expected = {
             'Review Multi-Proofreading': '多重校对复核',
-            'Apply to proofreading': '应用到校对列',
+            'Apply to translation': '应用到译文',
             'Single translation': '单一译文',
             (
-                'Applying overwrites the proofreading of this block. '
+                'Applying overwrites the translation of this block. '
                 'Red outlines mark the characters that differ between translations.'
-            ): '应用后会覆盖该文本块的校对文本。红色描边标出各译文之间不同的字符。',
+            ): '应用后会覆盖该文本块的译文。红色描边标出各译文之间不同的字符。',
         }
         for source, translation in expected.items():
             self.assertEqual(
@@ -456,7 +456,7 @@ class MultiProofreadTranslationTest(unittest.TestCase):
 
         block = TextBlock()
         block.text = ['原文内容']
-        block.proofread = '默认翻译'
+        block.translation = '默认翻译'
         block.multi_proofread = {
             'chosen': 0,
             'support': [0, 1],
@@ -468,7 +468,7 @@ class MultiProofreadTranslationTest(unittest.TestCase):
         dialog = MultiExtractReviewDialog(
             project,
             payload_attr='multi_proofread',
-            text_attr='proofread',
+            text_attr='translation',
         )
         self.addCleanup(dialog.deleteLater)
 

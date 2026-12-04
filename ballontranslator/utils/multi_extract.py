@@ -411,7 +411,7 @@ def resolve(
     """Apply one reading to the block and clear its conflict.
 
     ``payload_attr``/``text_attr`` let the same review flow handle
-    multi-proofreading, where the chosen reading belongs in the proofreading
+    multi-proofreading, where the chosen reading belongs in the translation
     column instead of the source text. Returns the previous text and payload so
     a caller can undo the change. Choosing the pass that already supplied the
     text only marks the block as reviewed.
@@ -429,7 +429,7 @@ def resolve(
     old_text = _as_lines(original_text)
     for candidate_pass, candidate_text in readings(block, payload_attr, text_attr):
         if candidate_pass == pass_index:
-            # ``text`` is a line list; the proofreading column is a string.
+            # ``text`` is a line list; translation/proofread fields are strings.
             value = (
                 '\n'.join(candidate_text)
                 if isinstance(original_text, str)

@@ -2,9 +2,9 @@
 
 A multi-proofreading run reads up to three exported translation dumps. Like
 multi-pass extraction, the first slot is the reference: its text goes into
-``TextBlock.proofread`` and every block whose slots disagree keeps a payload
-for review. Only the proofreading column is written; source text, translations
-and page images are never touched.
+``TextBlock.translation`` and every block whose slots disagree keeps a payload
+for review. Only the translation is written; source text and page images are
+never touched.
 """
 
 from typing import Dict, List, Sequence
@@ -13,7 +13,7 @@ from .proj_imgtrans import parse_txt_translation
 from .textblock import TextBlock
 
 PAYLOAD_ATTR = 'multi_proofread'
-TEXT_ATTR = 'proofread'
+TEXT_ATTR = 'translation'
 
 
 def load_translation_dump(path: str) -> Dict[str, List[str]]:
@@ -74,13 +74,13 @@ def merge_proofread_variants(
 
     >>> from ballontranslator.utils.textblock import TextBlock
     >>> block = TextBlock()
-    >>> block.proofread = 'original'
+    >>> block.translation = 'original'
     >>> variants = [
     ...     {'name': 'a', 'texts': {'p': ['default']}},
     ...     {'name': 'b', 'texts': {'p': ['alternative']}},
     ... ]
     >>> marked = merge_proofread_variants({'p': [block]}, variants)
-    >>> block.proofread, marked, len(block.multi_proofread['candidates'])
+    >>> block.translation, marked, len(block.multi_proofread['candidates'])
     ('default', 1, 1)
     """
     marked = 0
@@ -99,12 +99,12 @@ def merge_proofread_variants(
                 if lines:
                     readings.append((slot_index, lines))
             if not readings:
-                block.proofread = ''
+                block.translation = ''
                 block.multi_proofread = {}
                 continue
 
             chosen_index, chosen_lines = readings[0]
-            block.proofread = '\n'.join(chosen_lines)
+            block.translation = '\n'.join(chosen_lines)
             if len({tuple(lines) for _, lines in readings}) < 2:
                 block.multi_proofread = {}
                 continue

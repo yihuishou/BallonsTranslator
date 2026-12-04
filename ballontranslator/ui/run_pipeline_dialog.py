@@ -1788,7 +1788,7 @@ class RunPipelineDialog(QDialog):
                 'Each enabled slot supplies one exported translation TXT/MD. '
                 'The first enabled one is the default translation and the '
                 'others are compared with it. Differences are marked for '
-                'review and can be resolved into the proofreading column.'
+                'review and can be resolved into the translation.'
             ),
             page,
         )
