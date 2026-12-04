@@ -3124,7 +3124,9 @@ class MainWindow(mainwindow_cls):
             if text_attr == 'text':
                 pair.e_source.setPlainTextAndKeepUndoStack(blk.get_text())
             else:
-                pair.set_proofread_text(getattr(blk, text_attr))
+                pair.set_proofread_text(
+                    getattr(blk, text_attr), getattr(blk, payload_attr, None)
+                )
         self.canvas.update()
 
     def _refresh_multi_extract_review_action(self) -> None:

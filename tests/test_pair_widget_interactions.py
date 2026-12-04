@@ -171,5 +171,74 @@ class PairWidgetInteractionTest(unittest.TestCase):
         self.assertIsNone(self.canvas.primary_selected_text_item([]))
 
 
+    def test_proofread_variant_preview_shows_two_bordered_slots(self) -> None:
+        pair = self.pairs[0]
+        payload = {
+            'candidates': [
+                {'pass': 0, 'text': ['默认译文']},
+                {'pass': 1, 'text': ['蓝色译文']},
+                {'pass': 2, 'text': ['粉色译文']},
+            ],
+            'names': ['默认翻译', '翻译①', '翻译②'],
+        }
+
+        pair.set_proofread_text('默认译文', payload)
+
+        self.assertEqual(
+            [(slot, text) for slot, text in pair.e_proof_variants._rows],
+            [(1, '蓝色译文'), (2, '粉色译文')],
+        )
+        self.assertFalse(pair.e_proof_variants.isHidden())
+        self.assertTrue(pair.e_proofread.isHidden())
+        slot1 = pair.e_proof_variants._slots[1]
+        slot2 = pair.e_proof_variants._slots[2]
+        self.assertFalse(slot1.isHidden())
+        self.assertFalse(slot2.isHidden())
+        self.assertEqual(slot1.toPlainText(), '蓝色译文')
+        self.assertEqual(slot2.toPlainText(), '粉色译文')
+        self.assertEqual(slot1.objectName(), 'ProofVariantSlot1')
+        self.assertEqual(slot2.objectName(), 'ProofVariantSlot2')
+
+        pair.set_proofread_text('复核后的译文', {})
+
+        self.assertTrue(pair.e_proof_variants.isHidden())
+        self.assertFalse(pair.e_proofread.isHidden())
+        self.assertEqual(pair.e_proofread.toPlainText(), '复核后的译文')
+
+    def test_proofread_variant_slots_use_theme_stylesheet(self) -> None:
+        import os
+        from ballontranslator.utils import shared
+
+        with open(shared.STYLESHEET_PATH, 'r', encoding='utf-8') as f:
+            css = f.read()
+
+        self.assertIn('ProofVariantEdit {', css)
+        self.assertIn('background-color: @emptyContentBackgroundColor;', css.split('ProofVariantEdit {')[1])
+        self.assertIn(
+            'ProofVariantEdit#ProofVariantSlot1 {\n    border-left: 2px solid rgb(30, 147, 229);',
+            css,
+        )
+        self.assertIn(
+            'ProofVariantEdit#ProofVariantSlot2 {\n    border-left: 2px solid rgb(233, 84, 160);',
+            css,
+        )
+
+    def test_proofread_variant_preview_shows_one_slot_for_one_variant(self) -> None:
+        pair = self.pairs[0]
+        payload = {
+            'candidates': [
+                {'pass': 0, 'text': ['默认译文']},
+                {'pass': 1, 'text': ['蓝色译文']},
+            ],
+            'names': ['默认翻译', '翻译①'],
+        }
+
+        pair.set_proofread_text('默认译文', payload)
+
+        self.assertFalse(pair.e_proof_variants.isHidden())
+        self.assertFalse(pair.e_proof_variants._slots[1].isHidden())
+        self.assertTrue(pair.e_proof_variants._slots[2].isHidden())
+
+
 if __name__ == "__main__":
     unittest.main()

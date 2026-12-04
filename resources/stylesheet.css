@@ -409,6 +409,21 @@ SourceTextEdit {
     border-style: none;
 }
 
+ProofVariantEdit {
+    font-size: 17px;
+    background-color: @emptyContentBackgroundColor;
+    border-radius: 5px;
+    border: 1px solid transparent;
+}
+
+ProofVariantEdit#ProofVariantSlot1 {
+    border-left: 2px solid rgb(30, 147, 229);
+}
+
+ProofVariantEdit#ProofVariantSlot2 {
+    border-left: 2px solid rgb(233, 84, 160);
+}
+
 TransTextEdit {
     font-size: 17px;
     border-radius: 5px;

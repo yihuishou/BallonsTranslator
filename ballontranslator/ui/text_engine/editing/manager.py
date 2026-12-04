@@ -589,7 +589,9 @@ class SceneTextManager(QObject):
         pair_widget.e_trans.redo_signal.connect(self.on_textedit_redo)
         pair_widget.e_trans.undo_signal.connect(self.on_textedit_undo)
         pair_widget.e_trans.focus_out.connect(self.on_pairw_focusout)
-        pair_widget.set_proofread_text(blk_item.blk.proofread)
+        pair_widget.set_proofread_text(
+            blk_item.blk.proofread, blk_item.blk.multi_proofread
+        )
         pair_widget.e_proofread.text_changed.connect(self.on_proofread_text_changed)
         pair_widget.e_proofread.focus_in.connect(self.on_transwidget_focus_in)
         pair_widget.drag_move.connect(self.textEditList.handle_drag_pos)
@@ -1365,7 +1367,9 @@ class SceneTextManager(QObject):
         """
         for index, pair_widget in enumerate(self.pairwidget_list):
             if index < len(blocks):
-                pair_widget.set_proofread_text(blocks[index].proofread)
+                pair_widget.set_proofread_text(
+                    blocks[index].proofread, blocks[index].multi_proofread
+                )
 
     def updateTextBlkList(self) -> None:
         self.canvas.txtblkShapeControl.bubble_control.cancel_drag()

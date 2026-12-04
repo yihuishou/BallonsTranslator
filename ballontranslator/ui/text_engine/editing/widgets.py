@@ -1,6 +1,6 @@
 import threading
 import traceback
-from typing import List
+from typing import List, Optional
 
 from qtpy.QtWidgets import QStackedWidget, QSizePolicy, QTextEdit, QScrollArea, QGraphicsDropShadowEffect, QVBoxLayout, QApplication, QHBoxLayout, QLabel, QLineEdit, QWidget, QPushButton
 from qtpy.QtCore import Signal, Qt, QMimeData, QEvent, QPoint, QSize
@@ -654,6 +654,74 @@ class TransTextEdit(SourceTextEdit):
         event.accept()
 
 
+class ProofVariantEdit(QTextEdit):
+    """Read-only bordered slot used for one alternative proofreading text."""
+
+    def __init__(self, parent, slot: int, *args, **kwargs) -> None:
+        super().__init__(parent, *args, **kwargs)
+        self.setObjectName(f'ProofVariantSlot{slot}')
+        self.setReadOnly(True)
+        self.setAcceptRichText(False)
+        self.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFixedHeight(36)
+
+
+class ProofVariantView(QWidget):
+    """Read-only bordered slots for the alternative proofreading translations.
+
+    This keeps the familiar proofread-slot look: one single-line box per
+    candidate, with slot 1 in blue and slot 2 in pink. The chosen reading stays
+    in ``ProofTextEdit`` as the editable proofread value. Once the review clears
+    the payload, the preview hides and the normal proofread box returns.
+    """
+
+    SLOT_COLORS = {1: 'rgb(30, 147, 229)', 2: 'rgb(233, 84, 160)'}
+
+    def __init__(self, parent, *args, **kwargs) -> None:
+        super().__init__(parent, *args, **kwargs)
+        self.setObjectName('ProofVariantView')
+        self._rows: List[tuple] = []
+        self._slots = {}
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        for slot in (1, 2):
+            edit = ProofVariantEdit(self, slot)
+            edit.setVisible(False)
+            layout.addWidget(edit)
+            self._slots[slot] = edit
+        self.setVisible(False)
+
+    def set_variants(self, payload: Optional[dict]) -> None:
+        rows = []
+        if isinstance(payload, dict):
+            for candidate in payload.get('candidates') or []:
+                if not isinstance(candidate, dict):
+                    continue
+                slot = candidate.get('pass')
+                if slot not in self.SLOT_COLORS:
+                    continue
+                lines = candidate.get('text') or []
+                if isinstance(lines, str):
+                    lines = [lines]
+                text = ' '.join(
+                    str(line).strip() for line in lines if str(line).strip()
+                )
+                if text:
+                    rows.append((slot, text))
+        self._rows = rows[:2]
+        active = {slot for slot, _ in self._rows}
+        values = dict(self._rows)
+        for slot, edit in self._slots.items():
+            edit.setPlainText(values.get(slot, ''))
+            edit.setVisible(slot in active)
+
+    def has_variants(self) -> bool:
+        return bool(self._rows)
+
+
 class ProofTextEdit(SourceTextEdit):
     """Editable view of one block's machine proofread.
 
@@ -810,6 +878,7 @@ class TransPairWidget(Widget):
         self.e_source = SourceTextEdit(idx, self, fold)
         self.e_trans = TransTextEdit(idx, self, fold)
         self.e_proofread = ProofTextEdit(idx, self, fold)
+        self.e_proof_variants = ProofVariantView(self)
         self.proofread_visible = True
         self.idx_label = RowIndexLabel(idx, self)
         self.idx_label.setText(str(idx + 1).zfill(2))   # showed index start from 1!
@@ -821,6 +890,7 @@ class TransPairWidget(Widget):
         vlayout.addWidget(self.e_source)
         vlayout.addWidget(self.e_trans)
         vlayout.addWidget(self.e_proofread)
+        vlayout.addWidget(self.e_proof_variants)
         vlayout.addWidget(SeparatorWidget(self))
         spacing = 7
         vlayout.setSpacing(spacing)
@@ -899,15 +969,21 @@ class TransPairWidget(Widget):
             self.e_proofread.idx = idx
 
     def apply_proofread_visibility(self, show: bool):
-        """Show the proofread box only where the checker stored a correction."""
+        """Show the proofread box or the two-line alternative preview."""
         self.proofread_visible = bool(show)
+        has_variants = self.e_proof_variants.has_variants()
         self.e_proofread.setVisible(
-            bool(show) and bool(self.e_proofread.toPlainText().strip())
+            bool(show) and not has_variants
+            and bool(self.e_proofread.toPlainText().strip())
         )
+        self.e_proof_variants.setVisible(bool(show) and has_variants)
 
-    def set_proofread_text(self, text: str):
+    def set_proofread_text(
+        self, text: str, payload: Optional[dict] = None
+    ) -> None:
         """Load a stored proofread without echoing it back into the block."""
         self.e_proofread.setPlainTextSilently(text or '')
+        self.e_proof_variants.set_variants(payload)
         self.apply_proofread_visibility(self.proofread_visible)
 
 
